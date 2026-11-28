@@ -33,13 +33,17 @@ module.exports = String(function hearthsheetPage() {
   };
   const W = {
     /** The visible element named `name` that a person would press. */
-    tapTarget(name) {
+    tapTarget(name, entry) {
       const root = scope();
-      const clickable = 'button, a, [role=button], [role=tab], summary, label, li, .card, input[type=checkbox], input[type=radio]';
+      const clickable = 'button, a, [role=button], [role=tab], summary, label, li, .card, .campaign-square, .map-card, input[type=checkbox], input[type=radio]';
       const all = [...root.querySelectorAll(clickable)].filter(visible);
       const exact = all.find((el) => norm(el.getAttribute('aria-label')) === name)
         || all.find((el) => (el.matches('label') ? labelText(el) : norm(el.innerText)) === name);
       if (exact) return exact;
+      if (entry) {
+        const starts = all.find((el) => norm(el.getAttribute('aria-label')).startsWith(name) || norm(el.innerText).startsWith(name));
+        if (starts) return starts;
+      }
       // Text inside something pressable, such as a list entry ("Fireball" + "Level 3") or a card's heading.
       const inner = [...root.querySelectorAll('span, b, h3, h4, div')].filter((el) => visible(el) && norm(el.textContent) === name && el.closest(clickable));
       return inner.length ? inner[0] : null;
@@ -72,6 +76,7 @@ module.exports = String(function hearthsheetPage() {
         const max = norm(hp.querySelector('.value > span[title]')?.textContent);
         return `${cur} / ${max}`;
       }
+      if (name === 'Boxes') return [...document.querySelectorAll('.note-box .box-label')].map((i) => i.value).join(', ');
       if (name === 'Spell save DC') {
         const m = /Save DC (\d+)/.exec(norm(document.querySelector('.caster')?.textContent));
         return m ? m[1] : null;
