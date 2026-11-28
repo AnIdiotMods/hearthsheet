@@ -11,7 +11,7 @@ import { deriveSheet } from '../../rules/derive';
 import { roll } from '../../rules/dice';
 import { childText } from '../../xml/xml';
 import { CONDITION_NAMES } from '../../rules-content/basic';
-import { Modal, TextInput, useApp } from '../common';
+import { Modal, NumberInput, TextInput, useApp } from '../common';
 import { ask } from '../dialogs';
 import { Img } from '../images';
 import { CampaignUpdate, NamePrompt } from './CampaignsView';
@@ -188,9 +188,9 @@ function CombatantRow({ x, active, taken, onSet, onDamage, onHeal, onRemove }: {
           {down && <span className="tag too-high">down</span>}
         </div>
         <div className="hp-edit">
-          <input inputMode="numeric" aria-label={`${x.name} hit points`} value={x.hp} onChange={(e) => onSet({ hp: Math.max(0, parseInt(e.target.value, 10) || 0) })} />
+          <NumberInput ariaLabel={`${x.name} hit points`} min={0} value={x.hp} onChange={(n) => onSet({ hp: n })} />
           <span className="muted">/</span>
-          <input inputMode="numeric" aria-label={`${x.name} maximum hit points`} value={x.maxHp} onChange={(e) => onSet({ maxHp: Math.max(0, parseInt(e.target.value, 10) || 0) })} />
+          <NumberInput ariaLabel={`${x.name} maximum hit points`} min={0} value={x.maxHp} onChange={(n) => onSet({ maxHp: n })} />
           {x.tempHp > 0 && <span className="tag">+{x.tempHp} temp</span>}
         </div>
         <div className="row">
@@ -249,7 +249,7 @@ function CreaturePicker({ onClose, onAdd, existing }: { onClose: () => void; onA
     <Modal title="Add creatures" onClose={onClose} wide>
       <div className="row wrap">
         <input type="search" autoFocus placeholder="Search creatures…" aria-label="Search creatures" value={q} onChange={(e) => setQ(e.target.value)} />
-        <label className="row small">How many <input className="narrow-num" type="number" min={1} max={20} aria-label="How many" value={count} onChange={(e) => setCount(Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 1)))} /></label>
+        <label className="row small">How many <NumberInput className="narrow-num" min={1} max={20} ariaLabel="How many" value={count} onChange={setCount} /></label>
         <label className="row small"><input type="checkbox" checked={rollHp} onChange={(e) => setRollHp(e.target.checked)} /> Roll hit points</label>
       </div>
       <ul className="entry-list compact">

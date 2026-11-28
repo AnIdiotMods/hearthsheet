@@ -9,7 +9,7 @@ import { Character } from '../../model/character';
 import { childText } from '../../xml/xml';
 import { monsterView } from '../../model/compendium';
 import * as db from '../../store/db';
-import { Modal, TextInput, useApp } from '../common';
+import { Modal, NumberInput, TextInput, useApp } from '../common';
 import { ask } from '../dialogs';
 import { Img, addImages, forgetImage, imageSize, imageUrl, useImageUrl } from '../images';
 import { CampaignUpdate, NamePrompt } from './CampaignsView';
@@ -314,8 +314,8 @@ function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
           {selPiece && (
             <>
               <b>{selPiece.name}</b>
-              <label className="row small">Width <input className="narrow-num" type="number" min={0.5} step={0.5} aria-label="Piece width in squares" value={selPiece.w} onChange={(e) => setPiece({ ...selPiece, w: Math.max(0.5, +e.target.value || 1) })} /></label>
-              <label className="row small">Height <input className="narrow-num" type="number" min={0.5} step={0.5} aria-label="Piece height in squares" value={selPiece.h} onChange={(e) => setPiece({ ...selPiece, h: Math.max(0.5, +e.target.value || 1) })} /></label>
+              <label className="row small">Width <NumberInput className="narrow-num" decimals step={0.5} min={0.5} max={60} ariaLabel="Piece width in squares" value={selPiece.w} onChange={(w) => setPiece({ ...selPiece, w })} /></label>
+              <label className="row small">Height <NumberInput className="narrow-num" decimals step={0.5} min={0.5} max={60} ariaLabel="Piece height in squares" value={selPiece.h} onChange={(h) => setPiece({ ...selPiece, h })} /></label>
               <button onClick={() => setPiece({ ...selPiece, rotation: (selPiece.rotation + 90) % 360 })}>Rotate</button>
               <button className="danger" onClick={() => { onChange((m) => ({ ...m, pieces: m.pieces.filter((p) => p.id !== selPiece.id) })); setSel(null); }}>Remove piece</button>
             </>
@@ -371,17 +371,16 @@ function AddTokenDialog({ campaign: c, onClose, onAdd }: { campaign: Campaign; o
 }
 
 function MapSettings({ map: m, onChange, onClose }: { map: BattleMap; onChange: (fn: (m: BattleMap) => BattleMap) => void; onClose: () => void }) {
-  const num = (v: string, d: number) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : d);
   return (
     <Modal title="Map and grid" onClose={onClose}>
       <p className="muted small">Line the grid up with the squares on your map: set how many of the picture's pixels one square is, then nudge the grid with the offsets.</p>
       <div className="grid2">
-        <label className="field"><span>Square size (picture pixels)</span><input type="number" min={5} value={m.gridPx} onChange={(e) => onChange((m) => ({ ...m, gridPx: Math.max(5, num(e.target.value, m.gridPx)) }))} /></label>
+        <label className="field"><span>Square size (picture pixels)</span><NumberInput min={5} max={2000} ariaLabel="Square size (picture pixels)" value={m.gridPx} onChange={(n) => onChange((m) => ({ ...m, gridPx: n }))} /></label>
         <label className="field"><span>Grid color</span><input type="color" value={m.gridColor} onChange={(e) => onChange((m) => ({ ...m, gridColor: e.target.value }))} /></label>
-        <label className="field"><span>Grid offset across</span><input type="number" value={m.offsetX} onChange={(e) => onChange((m) => ({ ...m, offsetX: num(e.target.value, 0) }))} /></label>
-        <label className="field"><span>Grid offset down</span><input type="number" value={m.offsetY} onChange={(e) => onChange((m) => ({ ...m, offsetY: num(e.target.value, 0) }))} /></label>
-        {!m.image && <label className="field"><span>Columns</span><input type="number" min={1} max={200} value={m.cols} onChange={(e) => onChange((m) => ({ ...m, cols: Math.max(1, Math.min(200, Math.round(num(e.target.value, m.cols)))) }))} /></label>}
-        {!m.image && <label className="field"><span>Rows</span><input type="number" min={1} max={200} value={m.rows} onChange={(e) => onChange((m) => ({ ...m, rows: Math.max(1, Math.min(200, Math.round(num(e.target.value, m.rows)))) }))} /></label>}
+        <label className="field"><span>Grid offset across</span><NumberInput ariaLabel="Grid offset across" value={m.offsetX} onChange={(n) => onChange((m) => ({ ...m, offsetX: n }))} /></label>
+        <label className="field"><span>Grid offset down</span><NumberInput ariaLabel="Grid offset down" value={m.offsetY} onChange={(n) => onChange((m) => ({ ...m, offsetY: n }))} /></label>
+        {!m.image && <label className="field"><span>Columns</span><NumberInput min={1} max={200} ariaLabel="Columns" value={m.cols} onChange={(n) => onChange((m) => ({ ...m, cols: n }))} /></label>}
+        {!m.image && <label className="field"><span>Rows</span><NumberInput min={1} max={200} ariaLabel="Rows" value={m.rows} onChange={(n) => onChange((m) => ({ ...m, rows: n }))} /></label>}
       </div>
       <label className="check"><input type="checkbox" checked={m.showGrid} onChange={(e) => onChange((m) => ({ ...m, showGrid: e.target.checked }))} /> Show the grid</label>
       <p className="row wrap">
