@@ -49,11 +49,12 @@ export function MapsSection({ campaign: c, update }: { campaign: Campaign; updat
       {c.maps.length === 0 && <p className="muted">Upload a battle map picture (or start with a blank grid), line the grid up with its squares, and place tokens for everyone in the fight.</p>}
       <div className="map-grid">
         {c.maps.map((m) => (
-          <div key={m.id} className="map-card" onClick={() => setOpenId(m.id)}>
+          <div key={m.id} className="card map-card" onClick={() => setOpenId(m.id)}>
             <div className="map-thumb">{m.image ? <Img id={m.image} alt="" /> : <span className="muted">{m.cols} × {m.rows} grid</span>}</div>
-            <div className="row between">
-              <b>{m.name}</b>
-              <button className="link danger small" aria-label={`Delete ${m.name}`} onClick={async (e) => {
+            <h3>{m.name}</h3><span className="sr-only">, </span>
+            <p className="muted">{m.image ? 'Map picture' : 'Blank grid'} · {m.tokens.length} token{m.tokens.length === 1 ? '' : 's'}</p>
+            <div className="row card-actions" onClick={(e) => e.stopPropagation()}>
+              <button className="link danger" aria-label={`Delete ${m.name}`} onClick={async (e) => {
                 e.stopPropagation();
                 if (await ask(`Delete the battle map “${m.name}”?`, { ok: 'Delete', danger: true })) update((cur) => ({ maps: cur.maps.filter((x) => x.id !== m.id) }));
               }}>Delete</button>

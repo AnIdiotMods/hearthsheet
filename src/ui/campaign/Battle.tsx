@@ -26,10 +26,10 @@ export function BattleTab({ campaign: c, update }: { campaign: Campaign; update:
 
   return (
     <div className="battle-tab">
-      <div className="segmented" role="tablist" aria-label="Battle">
-        <button role="tab" aria-selected={part === 'encounters'} className={part === 'encounters' ? 'active' : ''} onClick={() => setPart('encounters')}>Encounters</button>
-        <button role="tab" aria-selected={part === 'maps'} className={part === 'maps' ? 'active' : ''} onClick={() => setPart('maps')}>Battle maps</button>
-      </div>
+      <nav className="tabs sub-tabs" aria-label="Battle">
+        <button className={part === 'encounters' ? 'active' : ''} aria-pressed={part === 'encounters'} onClick={() => setPart('encounters')}>Encounters</button>
+        <button className={part === 'maps' ? 'active' : ''} aria-pressed={part === 'maps'} onClick={() => setPart('maps')}>Battle maps</button>
+      </nav>
       {part === 'maps' && <MapsSection campaign={c} update={update} />}
       {part === 'encounters' && (open
         ? <Tracker key={open.id} battle={open} campaign={c} onChange={setBattle} onBack={() => setOpenId(null)} />
@@ -90,7 +90,7 @@ function Tracker({ battle: b, campaign: c, onChange, onBack }: { battle: Battle;
       <div className="row between wrap">
         <button className="link" onClick={onBack}>← Encounters</button>
         <TextInput className="name-input" aria-label="Encounter name" value={b.name} onChange={(v) => onChange({ ...b, name: v || 'Encounter' })} />
-        <span className="round-badge" aria-live="polite">{b.started ? `Round ${b.round}` : 'Not started'}</span>
+        <span className="tag round-badge" aria-live="polite">{b.started ? `Round ${b.round}` : 'Not started'}</span>
       </div>
 
       <div className="row wrap tracker-controls">
@@ -241,7 +241,8 @@ function CreaturePicker({ onClose, onAdd, existing }: { onClose: () => void; onA
     const already = existing.filter((x) => x.name.replace(/ \d+$/, '') === v.name).length;
     const made = Array.from({ length: count }, (_, i) => {
       const hp = rollHp && dice ? Math.max(1, roll(dice).total) : firstNumber(v.hp, 1);
-      return newCombatant({ name: count + already > 1 ? `${v.name} ${already + i + 1}` : v.name, kind: 'creature', hp, maxHp: hp, ac: firstNumber(v.ac, 10), initBonus: dex, size: sizeFromText(v.size) });
+      // Numbered from the first, so adding goblins one at a time still gives Goblin 1, Goblin 2…
+      return newCombatant({ name: `${v.name} ${already + i + 1}`, kind: 'creature', hp, maxHp: hp, ac: firstNumber(v.ac, 10), initBonus: dex, size: sizeFromText(v.size) });
     });
     onAdd(made);
   };
