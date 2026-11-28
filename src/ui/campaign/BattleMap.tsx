@@ -12,17 +12,17 @@ import * as db from '../../store/db';
 import { Modal, TextInput, useApp } from '../common';
 import { ask } from '../dialogs';
 import { Img, addImages, forgetImage, imageSize, imageUrl, useImageUrl } from '../images';
-import { NamePrompt } from './CampaignsView';
+import { CampaignUpdate, NamePrompt } from './CampaignsView';
 
 const SIZES: CreatureSize[] = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
 const SIZE_LABEL: Record<CreatureSize, string> = { tiny: 'Tiny', small: 'Small', medium: 'Medium', large: 'Large (2×2)', huge: 'Huge (3×3)', gargantuan: 'Gargantuan (4×4)' };
 
-export function MapsSection({ campaign: c, update }: { campaign: Campaign; update: (p: Partial<Campaign>) => void }) {
+export function MapsSection({ campaign: c, update }: { campaign: Campaign; update: CampaignUpdate }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [naming, setNaming] = useState<'blank' | 'picture' | null>(null);
-  const setMap = (m: BattleMap) => update({ maps: c.maps.map((x) => (x.id === m.id ? m : x)) });
+  const setMap = (id: string) => (fn: (m: BattleMap) => BattleMap) => update((cur) => ({ maps: cur.maps.map((x) => (x.id === id ? fn(x) : x)) }));
   const open = c.maps.find((m) => m.id === openId);
-  if (open) return <MapEditor key={open.id} map={open} campaign={c} onChange={setMap} update={update} onBack={() => setOpenId(null)} />;
+  if (open) return <MapEditor key={open.id} map={open} campaign={c} onChange={setMap(open.id)} update={update} onBack={() => setOpenId(null)} />;
 
   const create = async (name: string, kind: 'blank' | 'picture') => {
     const m = newMap(name);
@@ -34,7 +34,7 @@ export function MapsSection({ campaign: c, update }: { campaign: Campaign; updat
       // Most battle-map pictures use 70-140 px squares; start with a grid that gives about 20 columns.
       if (size) { m.gridPx = Math.max(20, Math.round(size.w / 20)); m.cols = Math.round(size.w / m.gridPx); m.rows = Math.round(size.h / m.gridPx); }
     }
-    update({ maps: [...c.maps, m] });
+    update((cur) => ({ maps: [...cur.maps, m] }));
     setOpenId(m.id);
   };
   return (
@@ -55,7 +55,7 @@ export function MapsSection({ campaign: c, update }: { campaign: Campaign; updat
               <b>{m.name}</b>
               <button className="link danger small" aria-label={`Delete ${m.name}`} onClick={async (e) => {
                 e.stopPropagation();
-                if (await ask(`Delete the battle map “${m.name}”?`, { ok: 'Delete', danger: true })) update({ maps: c.maps.filter((x) => x.id !== m.id) });
+                if (await ask(`Delete the battle map “${m.name}”?`, { ok: 'Delete', danger: true })) update((cur) => ({ maps: cur.maps.filter((x) => x.id !== m.id) }));
               }}>Delete</button>
             </div>
           </div>
@@ -71,7 +71,7 @@ type Tool = 'move' | 'paint' | 'erase';
 type Sel = { kind: 'token' | 'piece'; id: string } | null;
 
 function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
-  map: BattleMap; campaign: Campaign; onChange: (m: BattleMap) => void; update: (p: Partial<Campaign>) => void; onBack: () => void;
+  map: BattleMap; campaign: Campaign; onChange: (fn: (m: BattleMap) => BattleMap) => void; update: CampaignUpdate; onBack: () => void;
 }) {
   const { toast } = useApp();
   const bgUrl = useImageUrl(m.image);
@@ -88,6 +88,9 @@ function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef<{ last: { x: number; y: number } } | null>(null);
   const dirty = useRef(false);
+  // The drawing saved most recently, read after an await (two strokes can finish close together).
+  const drawingId = useRef(m.drawing);
+  drawingId.current = m.drawing;
 
   // Size of the map in its own pixels: the picture's, or the blank grid's.
   useEffect(() => {
@@ -128,14 +131,15 @@ function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
     if (!blob) return;
     const id = newId();
     await db.putImage({ id, name: `${m.name} drawing.png`, type: 'image/png', data: await blob.arrayBuffer() });
-    const old = m.drawing;
-    onChange({ ...m, drawing: id });
+    const old = drawingId.current;
+    drawingId.current = id;
+    onChange((m) => ({ ...m, drawing: id }));
     if (old) { void db.deleteImage(old); forgetImage(old); }
   };
   const clearDrawing = async () => {
     const cv = canvas.current;
     if (cv) cv.getContext('2d')!.clearRect(0, 0, cv.width, cv.height);
-    if (m.drawing) { const old = m.drawing; onChange({ ...m, drawing: undefined }); void db.deleteImage(old); forgetImage(old); }
+    if (m.drawing) { const old = m.drawing; onChange((m) => ({ ...m, drawing: undefined })); void db.deleteImage(old); forgetImage(old); }
   };
   const point = (e: React.PointerEvent) => {
     const r = canvas.current!.getBoundingClientRect();
@@ -181,8 +185,8 @@ function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
       if (Math.abs(nx - x) < 0.05 && Math.abs(ny - y) < 0.05) return;
       if (kind === 'token') {
         const t = m.tokens.find((k) => k.id === id)!;
-        onChange({ ...m, tokens: m.tokens.map((k) => (k.id === id ? { ...k, x: snap(nx, t.size), y: snap(ny, t.size) } : k)) });
-      } else onChange({ ...m, pieces: m.pieces.map((p) => (p.id === id ? { ...p, x: Math.round(nx * 2) / 2, y: Math.round(ny * 2) / 2 } : p)) });
+        onChange((m) => ({ ...m, tokens: m.tokens.map((k) => (k.id === id ? { ...k, x: snap(nx, t.size), y: snap(ny, t.size) } : k)) }));
+      } else onChange((m) => ({ ...m, pieces: m.pieces.map((p) => (p.id === id ? { ...p, x: Math.round(nx * 2) / 2, y: Math.round(ny * 2) / 2 } : p)) }));
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -202,7 +206,7 @@ function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
   const addToken = (t: Omit<Token, 'id' | 'x' | 'y' | 'color'>) => {
     const spot = freeSpot(t.size);
     const token: Token = { ...t, id: newId(), ...spot, color: tokenColor(m.tokens.length) };
-    onChange({ ...m, tokens: [...m.tokens, token] });
+    onChange((m) => ({ ...m, tokens: [...m.tokens, token] }));
     setSel({ kind: 'token', id: token.id });
     toast(`Placed ${t.name}`);
   };
@@ -211,25 +215,25 @@ function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
     const w = 1, h = s ? Math.max(0.5, Math.round((s.h / s.w) * 2) / 2) : 1;
     const spot = freeSpot('medium');
     const p: MapPiece = { id: newId(), name, image, ...spot, w, h, rotation: 0 };
-    onChange({ ...m, pieces: [...m.pieces, p] });
+    onChange((m) => ({ ...m, pieces: [...m.pieces, p] }));
     setSel({ kind: 'piece', id: p.id });
   };
   const importPieces = async () => {
     const imgs = await addImages(true);
-    if (imgs.length) update({ pieces: [...c.pieces, ...imgs.map((i) => ({ id: newId(), name: i.name.replace(/\.[a-z0-9]+$/i, ''), image: i.id }))] });
+    if (imgs.length) update((cur) => ({ pieces: [...cur.pieces, ...imgs.map((i) => ({ id: newId(), name: i.name.replace(/\.[a-z0-9]+$/i, ''), image: i.id }))] }));
   };
 
   const selToken = sel?.kind === 'token' ? m.tokens.find((t) => t.id === sel.id) : undefined;
   const selPiece = sel?.kind === 'piece' ? m.pieces.find((p) => p.id === sel.id) : undefined;
-  const setToken = (t: Token) => onChange({ ...m, tokens: m.tokens.map((x) => (x.id === t.id ? t : x)) });
-  const setPiece = (p: MapPiece) => onChange({ ...m, pieces: m.pieces.map((x) => (x.id === p.id ? p : x)) });
+  const setToken = (t: Token) => onChange((m) => ({ ...m, tokens: m.tokens.map((x) => (x.id === t.id ? t : x)) }));
+  const setPiece = (p: MapPiece) => onChange((m) => ({ ...m, pieces: m.pieces.map((x) => (x.id === p.id ? p : x)) }));
 
   const gridPattern = useMemo(() => `grid-${m.id}`, [m.id]);
   return (
     <section className="panel map-editor">
       <div className="row between wrap">
         <button className="link" onClick={onBack}>← Battle maps</button>
-        <TextInput className="name-input" aria-label="Map name" value={m.name} onChange={(v) => onChange({ ...m, name: v || 'Map' })} />
+        <TextInput className="name-input" aria-label="Map name" value={m.name} onChange={(v) => onChange((m) => ({ ...m, name: v || 'Map' }))} />
         <button onClick={() => setSettings(true)}>Map and grid…</button>
       </div>
       <div className="row wrap map-toolbar" role="toolbar" aria-label="Map tools">
@@ -304,7 +308,7 @@ function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
               <input type="color" aria-label="Token color" value={selToken.color} onChange={(e) => setToken({ ...selToken, color: e.target.value })} />
               <button onClick={async () => { const [img] = await addImages(false); if (img) setToken({ ...selToken, image: img.id }); }}>{selToken.image ? 'Change picture…' : 'Picture…'}</button>
               {selToken.image && <button onClick={() => setToken({ ...selToken, image: undefined })}>No picture</button>}
-              <button className="danger" onClick={() => { onChange({ ...m, tokens: m.tokens.filter((t) => t.id !== selToken.id) }); setSel(null); }}>Remove token</button>
+              <button className="danger" onClick={() => { onChange((m) => ({ ...m, tokens: m.tokens.filter((t) => t.id !== selToken.id) })); setSel(null); }}>Remove token</button>
             </>
           )}
           {selPiece && (
@@ -313,7 +317,7 @@ function MapEditor({ map: m, campaign: c, onChange, update, onBack }: {
               <label className="row small">Width <input className="narrow-num" type="number" min={0.5} step={0.5} aria-label="Piece width in squares" value={selPiece.w} onChange={(e) => setPiece({ ...selPiece, w: Math.max(0.5, +e.target.value || 1) })} /></label>
               <label className="row small">Height <input className="narrow-num" type="number" min={0.5} step={0.5} aria-label="Piece height in squares" value={selPiece.h} onChange={(e) => setPiece({ ...selPiece, h: Math.max(0.5, +e.target.value || 1) })} /></label>
               <button onClick={() => setPiece({ ...selPiece, rotation: (selPiece.rotation + 90) % 360 })}>Rotate</button>
-              <button className="danger" onClick={() => { onChange({ ...m, pieces: m.pieces.filter((p) => p.id !== selPiece.id) }); setSel(null); }}>Remove piece</button>
+              <button className="danger" onClick={() => { onChange((m) => ({ ...m, pieces: m.pieces.filter((p) => p.id !== selPiece.id) })); setSel(null); }}>Remove piece</button>
             </>
           )}
         </div>
@@ -366,23 +370,23 @@ function AddTokenDialog({ campaign: c, onClose, onAdd }: { campaign: Campaign; o
   );
 }
 
-function MapSettings({ map: m, onChange, onClose }: { map: BattleMap; onChange: (m: BattleMap) => void; onClose: () => void }) {
+function MapSettings({ map: m, onChange, onClose }: { map: BattleMap; onChange: (fn: (m: BattleMap) => BattleMap) => void; onClose: () => void }) {
   const num = (v: string, d: number) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : d);
   return (
     <Modal title="Map and grid" onClose={onClose}>
       <p className="muted small">Line the grid up with the squares on your map: set how many of the picture's pixels one square is, then nudge the grid with the offsets.</p>
       <div className="grid2">
-        <label className="field"><span>Square size (picture pixels)</span><input type="number" min={5} value={m.gridPx} onChange={(e) => onChange({ ...m, gridPx: Math.max(5, num(e.target.value, m.gridPx)) })} /></label>
-        <label className="field"><span>Grid color</span><input type="color" value={m.gridColor} onChange={(e) => onChange({ ...m, gridColor: e.target.value })} /></label>
-        <label className="field"><span>Grid offset across</span><input type="number" value={m.offsetX} onChange={(e) => onChange({ ...m, offsetX: num(e.target.value, 0) })} /></label>
-        <label className="field"><span>Grid offset down</span><input type="number" value={m.offsetY} onChange={(e) => onChange({ ...m, offsetY: num(e.target.value, 0) })} /></label>
-        {!m.image && <label className="field"><span>Columns</span><input type="number" min={1} max={200} value={m.cols} onChange={(e) => onChange({ ...m, cols: Math.max(1, Math.min(200, Math.round(num(e.target.value, m.cols)))) })} /></label>}
-        {!m.image && <label className="field"><span>Rows</span><input type="number" min={1} max={200} value={m.rows} onChange={(e) => onChange({ ...m, rows: Math.max(1, Math.min(200, Math.round(num(e.target.value, m.rows)))) })} /></label>}
+        <label className="field"><span>Square size (picture pixels)</span><input type="number" min={5} value={m.gridPx} onChange={(e) => onChange((m) => ({ ...m, gridPx: Math.max(5, num(e.target.value, m.gridPx)) }))} /></label>
+        <label className="field"><span>Grid color</span><input type="color" value={m.gridColor} onChange={(e) => onChange((m) => ({ ...m, gridColor: e.target.value }))} /></label>
+        <label className="field"><span>Grid offset across</span><input type="number" value={m.offsetX} onChange={(e) => onChange((m) => ({ ...m, offsetX: num(e.target.value, 0) }))} /></label>
+        <label className="field"><span>Grid offset down</span><input type="number" value={m.offsetY} onChange={(e) => onChange((m) => ({ ...m, offsetY: num(e.target.value, 0) }))} /></label>
+        {!m.image && <label className="field"><span>Columns</span><input type="number" min={1} max={200} value={m.cols} onChange={(e) => onChange((m) => ({ ...m, cols: Math.max(1, Math.min(200, Math.round(num(e.target.value, m.cols)))) }))} /></label>}
+        {!m.image && <label className="field"><span>Rows</span><input type="number" min={1} max={200} value={m.rows} onChange={(e) => onChange((m) => ({ ...m, rows: Math.max(1, Math.min(200, Math.round(num(e.target.value, m.rows)))) }))} /></label>}
       </div>
-      <label className="check"><input type="checkbox" checked={m.showGrid} onChange={(e) => onChange({ ...m, showGrid: e.target.checked })} /> Show the grid</label>
+      <label className="check"><input type="checkbox" checked={m.showGrid} onChange={(e) => onChange((m) => ({ ...m, showGrid: e.target.checked }))} /> Show the grid</label>
       <p className="row wrap">
-        <button onClick={async () => { const [img] = await addImages(false); if (img) onChange({ ...m, image: img.id }); }}>{m.image ? 'Replace map picture…' : 'Add a map picture…'}</button>
-        {m.image && <button onClick={() => onChange({ ...m, image: undefined })}>Use a blank grid</button>}
+        <button onClick={async () => { const [img] = await addImages(false); if (img) onChange((m) => ({ ...m, image: img.id })); }}>{m.image ? 'Replace map picture…' : 'Add a map picture…'}</button>
+        {m.image && <button onClick={() => onChange((m) => ({ ...m, image: undefined }))}>Use a blank grid</button>}
       </p>
       <footer className="modal-actions"><button className="primary" onClick={onClose}>Done</button></footer>
     </Modal>

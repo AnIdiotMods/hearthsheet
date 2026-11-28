@@ -3,7 +3,7 @@ import {
   applyDamage, applyHealing, damageDealt, damageTaken, exportCampaign, importCampaign, initiativeOrder, newBattle,
   newCampaign, newCombatant, newMap, nextTurn, previousTurn, snap, startBattle, current, undoLast, imagesUsed, sizeFromText,
 } from '../src/model/campaign';
-import { articlesFromMarkdown, htmlToMarkdown, searchArticles, textToMarkdown } from '../src/model/rules';
+import { articlesFromMarkdown, htmlToMarkdown, linesToMarkdown, searchArticles, textToMarkdown } from '../src/model/rules';
 import { BASIC_ARTICLES } from '../src/rules-content/basic';
 
 const fighter = () => newCombatant({ name: 'Brakka', kind: 'player', initiative: 15, initBonus: 2, hp: 30, maxHp: 30 });
@@ -126,5 +126,12 @@ describe('encyclopedia', () => {
     expect(a[1].body).toContain('### Detail');
     expect(htmlToMarkdown('<h1>Rest</h1><p>A <b>short</b> rest &amp; more</p><ul><li>One</li></ul><script>x()</script>')).toBe('# Rest\n\nA **short** rest & more\n\n- One');
     expect(textToMarkdown('Resting\n\nYou can rest.')).toBe('## Resting\n\nYou can rest.');
+    // A PDF page: a title, two section headings and short body paragraphs.
+    const page = linesToMarkdown([
+      { size: 21, text: 'Test Rulebook' }, { size: 9, text: 'An introduction to the test rules.' },
+      { size: 16.5, text: 'Flanking' }, { size: 9, text: 'When two allies stand on opposite sides of an enemy, both gain advantage.' },
+      { size: 16.5, text: 'Lingering Injuries' }, { size: 9, text: 'A creature that drops to zero hit points may suffer a lasting wound.' },
+    ]);
+    expect(articlesFromMarkdown('Book', page, 'b').map((x) => x.title)).toEqual(['Test Rulebook', 'Flanking', 'Lingering Injuries']);
   });
 });
