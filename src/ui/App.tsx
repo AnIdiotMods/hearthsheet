@@ -11,11 +11,15 @@ import { CompendiumView } from './CompendiumView';
 import { CharactersView, newRecord } from './CharactersView';
 import { Sheet } from './Sheet';
 import { CreatorView } from './Creator';
+import { CampaignsView } from './campaign/CampaignsView';
+import { RulesView } from './Rules';
+import { CookieButton, CookieDrawing, CookieState } from './Cookie';
+import { Img, addImages, forgetImage } from './images';
 import { DialogHost, ask } from './dialogs';
 import { HOMEBREW_FILE_NAME, HOMEBREW_ID, CreatorKind, emptyHomebrewXml, removeEntry, upsertEntry } from '../model/homebrew';
 import type { XElement } from '../xml/xml';
 
-type View = 'characters' | 'compendium' | 'creator' | 'dice' | 'settings';
+type View = 'characters' | 'campaigns' | 'compendium' | 'rules' | 'creator' | 'dice' | 'settings';
 /** Sorts after every imported file, so homebrew wins over same-named entries. */
 const HOMEBREW_ORDER = 8.64e15;
 
@@ -27,6 +31,9 @@ export function App() {
   const [options, setOptions] = useState<RulesOptions>(() => ({ multiclassRounding: db.loadSetting('rules', defaultOptions).multiclassRounding }));
   const [log, setLog] = useState<RollResult[]>([]);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [cookie, setCookieState] = useState<CookieState>(() => db.loadSetting('cookie', { count: 0 } as CookieState));
+  const setCookie = (c: CookieState) => { setCookieState(c); db.saveSetting('cookie', c); };
+  const clickCookie = () => setCookieState((c) => { const n = { ...c, count: c.count + 1 }; db.saveSetting('cookie', n); return n; });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -200,24 +207,28 @@ export function App() {
     <AppContext.Provider value={{ lib, options: rules, roll, log, toast, homebrew, exportText }}>
       <div className="app">
         <nav className="topbar">
+          <CookieButton cookie={cookie} onClick={clickCookie} />
           <span className="brand">Hearthsheet</span>
-          {(['characters', 'compendium', 'creator', 'dice', 'settings'] as View[]).map((v) => (
+          {(['characters', 'campaigns', 'compendium', 'rules', 'creator', 'dice', 'settings'] as View[]).map((v) => (
             <button key={v} className={view === v ? 'active' : ''} onClick={() => { if (v !== 'characters' || view === 'characters') setOpenId(null); setView(v); }}>
-              {{ characters: 'Characters', compendium: 'Compendium', creator: 'Creator', dice: 'Dice', settings: 'Settings' }[v]}
+              {{ characters: 'Characters', campaigns: 'Campaigns', compendium: 'Compendium', rules: 'Rules', creator: 'Creator', dice: 'Dice', settings: 'Settings' }[v]}
             </button>
           ))}
         </nav>
         <main>
           {error && <div className="error-bar"><pre>{error}</pre><button className="icon" onClick={() => setError(null)}>×</button></div>}
+          {view === 'characters' && !openRecord && <div className="mobile-brand"><CookieButton cookie={cookie} onClick={clickCookie} /><span className="brand">Hearthsheet</span></div>}
           {view === 'characters' && (openRecord
             ? <Sheet key={openRecord.id} record={openRecord} onSave={saveRecord} onBack={() => setOpenId(null)} onExport={exportCharacter} />
             : <CharactersView records={records} onOpen={(r) => setOpenId(r.id)} onCreate={createCharacter} onImport={importCharacters}
                 onExport={exportCharacter} onDelete={deleteCharacter} onDuplicate={duplicate} />)}
+          {view === 'campaigns' && <CampaignsView characters={records} />}
+          {view === 'rules' && <RulesView />}
           {view === 'compendium' && <CompendiumView files={files} onImport={importCompendiums} onLoadSample={loadSample} onToggle={toggleFile} onRemove={removeFile} />}
           {view === 'creator' && <CreatorView />}
           {view === 'dice' && <DiceView />}
           {view === 'settings' && <SettingsView options={options} setOptions={setOpt} theme={theme} setTheme={setTheme}
-            fonts={fonts} onImportFont={importFont} onRemoveFont={removeFont} />}
+            fonts={fonts} onImportFont={importFont} onRemoveFont={removeFont} cookie={cookie} setCookie={setCookie} />}
         </main>
         {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
         <DialogHost />
@@ -346,8 +357,9 @@ function AppearanceSettings({ theme, setTheme, fonts, onImportFont, onRemoveFont
   );
 }
 
-function SettingsView({ options, setOptions, theme, setTheme, ...fontProps }: {
+function SettingsView({ options, setOptions, theme, setTheme, cookie, setCookie, ...fontProps }: {
   options: RulesOptions; setOptions: (o: RulesOptions) => void; theme: Theme; setTheme: (t: Theme) => void;
+  cookie: CookieState; setCookie: (c: CookieState) => void;
 } & FontProps) {
   return (
     <div className="settings">
@@ -361,6 +373,29 @@ function SettingsView({ options, setOptions, theme, setTheme, ...fontProps }: {
             <option value="2024">Round up (2024 rules)</option>
           </select>
         </Field>
+      </section>
+      <section className="panel">
+        <h3>Cookie</h3>
+        <div className="setting-row">
+          <div><b>Clicks</b><div className="muted small">Every click on the cookie beside “Hearthsheet”.</div></div>
+          <div className="row wrap">
+            <span className="cookie-count" aria-live="polite">You have clicked the cookie <b>{cookie.count.toLocaleString()}</b> time{cookie.count === 1 ? '' : 's'}.</span>
+            <button className="small" disabled={!cookie.count} onClick={async () => { if (await ask('Set the cookie count back to 0?', { ok: 'Reset', danger: true })) setCookie({ ...cookie, count: 0 }); }}>Reset count</button>
+          </div>
+        </div>
+        <div className="setting-row">
+          <div><b>Picture</b><div className="muted small">Swap the cookie for any picture you like.</div></div>
+          <div className="row wrap">
+            <span className="cookie-button" aria-hidden>{cookie.image ? <Img id={cookie.image} alt="" /> : <CookieDrawing />}</span>
+            <button className="small" onClick={async () => {
+              const [img] = await addImages(false);
+              if (!img) return;
+              if (cookie.image) { void db.deleteImage(cookie.image); forgetImage(cookie.image); }
+              setCookie({ ...cookie, image: img.id });
+            }}>Change picture…</button>
+            {cookie.image && <button className="small" onClick={() => { void db.deleteImage(cookie.image!); forgetImage(cookie.image!); setCookie({ count: cookie.count }); }}>Back to the cookie</button>}
+          </div>
+        </div>
       </section>
       <section className="panel">
         <h3>About</h3>

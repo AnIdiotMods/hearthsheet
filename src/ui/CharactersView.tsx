@@ -62,7 +62,7 @@ export function CharactersView({ records, onOpen, onCreate, onImport, onExport, 
   );
 }
 
-function summarize(r: CharacterRecord, options: RulesOptions) {
+export function summarize(r: CharacterRecord, options: RulesOptions) {
   try {
     const c = Character.parse(r.xml);
     const race = c.race ? childText(c.race, 'name') : '';
@@ -95,7 +95,7 @@ function raceAbilityChoice(name: string, traits: { name: string; text: string }[
   return null;
 }
 
-function NewCharacter({ onClose, onCreate }: { onClose: () => void; onCreate: (c: Character) => void }) {
+export function NewCharacter({ onClose, onCreate }: { onClose: () => void; onCreate: (c: Character) => void }) {
   const { lib, options } = useApp();
   const [name, setName] = useState('');
   const [race, setRace] = useState(lib.byKind.race[0]?.name ?? '');
