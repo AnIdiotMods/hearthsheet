@@ -2,7 +2,35 @@
 
 Ready-to-install builds of [Hearthsheet](https://github.com/AnIdiotMods/hearthsheet). The source code is on the `main` branch.
 
-## 0.4.0
+## 0.5.0 (latest)
+
+New in 0.5.0: a **Campaigns** tab for the DM (players and NPCs, an initiative and damage tracker, battle maps with tokens and drawing, notes with pictures, export and import as one file), a **Rules** encyclopedia (beginner's guide, rules by topic, search, notes, import your own rulebooks), and a cookie to click. Also fixes: Cleric domain and similar always-prepared spells, full hit points for Hill Dwarves, spaces in names, file names on Android, and more.
+
+| System | Download | Notes |
+| --- | --- | --- |
+| Windows 10/11 | [Hearthsheet_0.5.0_x64-setup.exe](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_x64-setup.exe) | Installs for your user only. Installs over 0.4.0 and keeps your data. |
+| Windows (no install) | [Hearthsheet_0.5.0_x64-portable.zip](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_x64-portable.zip) | Unzip and run `Hearthsheet.exe`. |
+| Windows (IT / managed installs) | [Hearthsheet_0.5.0_x64_en-US.msi](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_x64_en-US.msi) | For deploying with Group Policy or Intune. |
+| Linux (any) | [Hearthsheet_0.5.0_amd64.AppImage](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_amd64.AppImage) | Make it executable, then run it. |
+| Debian / Ubuntu | [Hearthsheet_0.5.0_amd64.deb](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_amd64.deb) | |
+| Fedora / openSUSE | [Hearthsheet-0.5.0-1.x86_64.rpm](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet-0.5.0-1.x86_64.rpm) | |
+| macOS 11+ (Apple silicon and Intel) | [Hearthsheet_0.5.0_universal.dmg](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_universal.dmg) | Open it and drag Hearthsheet to Applications (replace the old one). The app alone: [Hearthsheet_0.5.0_macOS.app.tar.gz](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_macOS.app.tar.gz). First open: see Installing below. |
+| iPhone / iPad (iOS 15+) | [Hearthsheet_0.5.0_iOS-unsigned.ipa](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_iOS-unsigned.ipa) | Install with a sideloading tool; see Installing below. |
+| Android 7+ | [Hearthsheet_0.5.0_android.apk](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_android.apk) | Signed with the same key as 0.4.0, so it installs as an update and keeps your data. The [.aab](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Hearthsheet_0.5.0_android.aab) is for the Play Store. |
+
+[Healer-5.5e-homebrew.xml](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Healer-5.5e-homebrew.xml) is the Healer class (Spaghetti0's homebrew) converted for Hearthsheet: import it under Compendium → Import XML. Checksums: [SHA256SUMS.txt](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/SHA256SUMS.txt).
+
+## Installing
+
+**macOS, first open:** the app is not signed by an Apple developer yet, so macOS says it can't check it for malware. Choose Done, then open System Settings → Privacy & Security and click **Open Anyway** next to Hearthsheet. On macOS 14 and earlier you can instead right-click the app and choose Open.
+
+**iPhone / iPad:** Apple only lets apps from the App Store or TestFlight install directly. Until there is an Apple Developer account, install the `.ipa` with a sideloading tool such as [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io), which signs it with your own free Apple ID as it installs. On iOS 16 and later, turn on Settings → Privacy & Security → Developer Mode when asked. Apps installed this way with a free Apple ID stop opening after 7 days; install it again (AltStore can refresh it for you).
+
+The macOS and iPhone apps are built on GitHub's Mac machines by the release workflow on the `main` branch (Actions tab).
+
+These builds are not code-signed yet, so Windows SmartScreen ("Windows protected your PC" → More info → Run anyway) warns the first time. Each version folder has a SHA256SUMS.txt.
+
+## 0.4.0 (previous)
 
 | System | Download | Notes |
 | --- | --- | --- |
@@ -11,16 +39,10 @@ Ready-to-install builds of [Hearthsheet](https://github.com/AnIdiotMods/hearthsh
 | Linux (any) | [Hearthsheet_0.4.0_amd64.AppImage](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_amd64.AppImage) | Make it executable, then run it. |
 | Debian / Ubuntu | [Hearthsheet_0.4.0_amd64.deb](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_amd64.deb) | |
 | Fedora / openSUSE | [Hearthsheet-0.4.0-1.x86_64.rpm](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet-0.4.0-1.x86_64.rpm) | |
-| macOS 11+ (Apple silicon and Intel) | [Hearthsheet_0.4.0_universal.dmg](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_universal.dmg) | Open it and drag Hearthsheet to Applications. The app alone: [Hearthsheet_0.4.0_macOS.app.tar.gz](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_macOS.app.tar.gz). First open: see below. |
-| iPhone / iPad (iOS 15+) | [Hearthsheet_0.4.0_iOS-unsigned.ipa](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_iOS-unsigned.ipa) | Install with a sideloading tool; see below. |
+| macOS 11+ (Apple silicon and Intel) | [Hearthsheet_0.4.0_universal.dmg](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_universal.dmg) | Open it and drag Hearthsheet to Applications. The app alone: [Hearthsheet_0.4.0_macOS.app.tar.gz](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_macOS.app.tar.gz). First open: see Installing above. |
+| iPhone / iPad (iOS 15+) | [Hearthsheet_0.4.0_iOS-unsigned.ipa](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_iOS-unsigned.ipa) | Install with a sideloading tool; see Installing above. |
 | Android 7+ | [Hearthsheet_0.4.0_android.apk](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_android.apk) | Allow installing from your browser or file manager when asked. The [.aab](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Hearthsheet_0.4.0_android.aab) is for the Play Store. |
 
 [Healer-5.5e-homebrew.xml](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/Healer-5.5e-homebrew.xml) is the Healer class (Spaghetti0's homebrew) converted for Hearthsheet: import it under Compendium → Import XML.
 
-**macOS, first open:** the app is not signed by an Apple developer yet, so macOS says it can't check it for malware. Choose Done, then open System Settings → Privacy & Security and click **Open Anyway** next to Hearthsheet. On macOS 14 and earlier you can instead right-click the app and choose Open.
-
-**iPhone / iPad:** Apple only lets apps from the App Store or TestFlight install directly. Until there is an Apple Developer account, install the `.ipa` with a sideloading tool such as [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io), which signs it with your own free Apple ID as it installs. On iOS 16 and later, turn on Settings → Privacy & Security → Developer Mode when asked. Apps installed this way with a free Apple ID stop opening after 7 days; install it again (AltStore can refresh it for you).
-
-The macOS and iPhone apps are built on GitHub's Mac machines by the release workflow on the `main` branch (Actions tab).
-
-These builds are not code-signed yet, so Windows SmartScreen ("Windows protected your PC" → More info → Run anyway) warns the first time. Checksums: [SHA256SUMS.txt](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/SHA256SUMS.txt).
+Checksums for 0.4.0: [SHA256SUMS.txt](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.4.0/SHA256SUMS.txt).
