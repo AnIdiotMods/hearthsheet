@@ -143,13 +143,22 @@ export async function pdfToMarkdown(data: Uint8Array): Promise<string> {
       r.sort((a, b) => a.x - b.x);
       return { size: Math.max(...r.map((x) => x.size)), text: r.map((x) => x.text).join(' ').replace(/\s+/g, ' ').trim() };
     });
-    const sizes = lines.map((l) => l.size).sort((a, b) => a - b);
-    const body = sizes[Math.floor(sizes.length / 2)] ?? 10;
-    pages.push(lines.map((l) => (l.size >= body * 1.25 && l.text.length <= 70 ? `\n## ${l.text}\n` : l.text)).join('\n'));
+    pages.push(linesToMarkdown(lines));
     page.cleanup();
   }
   await task.destroy();
   return pages.join('\n\n');
+}
+
+/**
+ * A page's lines (with font sizes) to Markdown. The body text size is the size that carries the most
+ * text, so a short page with several headings is still read right; clearly larger lines are headings.
+ */
+export function linesToMarkdown(lines: { size: number; text: string }[]): string {
+  const chars = new Map<number, number>();
+  for (const l of lines) chars.set(l.size, (chars.get(l.size) ?? 0) + l.text.length);
+  const body = [...chars.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10;
+  return lines.map((l) => (l.size >= body * 1.2 && l.text.length <= 70 ? `\n## ${l.text}\n` : l.text)).join('\n');
 }
 
 /** Turn an imported file into articles, choosing the reader by its name. */
