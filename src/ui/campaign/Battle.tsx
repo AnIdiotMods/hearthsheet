@@ -14,14 +14,14 @@ import { CONDITION_NAMES } from '../../rules-content/basic';
 import { Modal, TextInput, useApp } from '../common';
 import { ask } from '../dialogs';
 import { Img } from '../images';
-import { NamePrompt } from './CampaignsView';
+import { CampaignUpdate, NamePrompt } from './CampaignsView';
 import { MapsSection } from './BattleMap';
 
-export function BattleTab({ campaign: c, update }: { campaign: Campaign; update: (p: Partial<Campaign>) => void }) {
+export function BattleTab({ campaign: c, update }: { campaign: Campaign; update: CampaignUpdate }) {
   const [part, setPart] = useState<'encounters' | 'maps'>('encounters');
   const [openId, setOpenId] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
-  const setBattle = (b: Battle) => update({ battles: c.battles.map((x) => (x.id === b.id ? b : x)) });
+  const setBattle = (b: Battle) => update((cur) => ({ battles: cur.battles.map((x) => (x.id === b.id ? b : x)) }));
   const open = c.battles.find((b) => b.id === openId);
 
   return (
@@ -47,7 +47,7 @@ export function BattleTab({ campaign: c, update }: { campaign: Campaign; update:
                   <span className="muted small">{b.combatants.length} combatants{b.started ? ` · round ${b.round}` : ''}</span>
                   <button className="link danger small" aria-label={`Delete ${b.name}`} onClick={async (e) => {
                     e.stopPropagation();
-                    if (await ask(`Delete the encounter “${b.name}”?`, { ok: 'Delete', danger: true })) update({ battles: c.battles.filter((x) => x.id !== b.id) });
+                    if (await ask(`Delete the encounter “${b.name}”?`, { ok: 'Delete', danger: true })) update((cur) => ({ battles: cur.battles.filter((x) => x.id !== b.id) }));
                   }}>Delete</button>
                 </li>
               ))}
@@ -55,7 +55,7 @@ export function BattleTab({ campaign: c, update }: { campaign: Campaign; update:
           </section>
         ))}
       {naming && <NamePrompt title="New encounter" label="Encounter name" ok="Create" onClose={() => setNaming(false)}
-        onOk={(n) => { setNaming(false); const b = newBattle(n); update({ battles: [...c.battles, b] }); setOpenId(b.id); }} />}
+        onOk={(n) => { setNaming(false); const b = newBattle(n); update((cur) => ({ battles: [...cur.battles, b] })); setOpenId(b.id); }} />}
     </div>
   );
 }
