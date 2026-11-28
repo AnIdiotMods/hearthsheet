@@ -3,10 +3,12 @@
 
 import type { CompendiumFile } from '../model/compendium';
 import { CharacterRecord, emptyAppState } from '../model/character';
-import { decodeText, pickFiles, saveTextFile } from '../platform';
+import { decodeText, pickFiles, saveBinaryFile, saveTextFile } from '../platform';
+import { Campaign, StoredImage, normalizeCampaign } from '../model/campaign';
+import type { RuleArticle } from '../model/rules';
 
 const DB_NAME = 'hearthsheet';
-const VERSION = 2;
+const VERSION = 3;
 
 let dbp: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
@@ -18,6 +20,10 @@ function open(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('characters')) db.createObjectStore('characters', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'id' });
+        // Version 3: campaigns, their images, imported rulebooks and notes on encyclopedia articles.
+        for (const name of ['campaigns', 'images', 'rulebooks', 'ruleNotes']) {
+          if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -60,6 +66,31 @@ export const putFont = (f: StoredFont) => tx('fonts', 'readwrite', (s) => s.put(
 export const deleteFont = (id: string) => tx('fonts', 'readwrite', (s) => s.delete(id));
 
 export const putCharacter = (r: CharacterRecord) => tx('characters', 'readwrite', (s) => s.put(r));
+
+// ---- campaigns and the images they use
+export async function listCampaigns(): Promise<Campaign[]> {
+  const all = await tx<Campaign[]>('campaigns', 'readonly', (s) => s.getAll());
+  return all.map((c) => normalizeCampaign(c)).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+export const putCampaign = (c: Campaign) => tx('campaigns', 'readwrite', (s) => s.put(c));
+export const deleteCampaign = (id: string) => tx('campaigns', 'readwrite', (s) => s.delete(id));
+export const getImage = (id: string) => tx<StoredImage | undefined>('images', 'readonly', (s) => s.get(id));
+export const putImage = (img: StoredImage) => tx('images', 'readwrite', (s) => s.put(img));
+export const deleteImage = (id: string) => tx('images', 'readwrite', (s) => s.delete(id));
+export async function getImages(ids: Iterable<string>): Promise<StoredImage[]> {
+  const out: StoredImage[] = [];
+  for (const id of ids) { const img = await getImage(id); if (img) out.push(img); }
+  return out;
+}
+
+// ---- encyclopedia: imported rulebooks and notes on articles
+export interface StoredRulebook { id: string; name: string; fileName: string; articles: RuleArticle[]; importedAt: number }
+export const listRulebooks = () => tx<StoredRulebook[]>('rulebooks', 'readonly', (s) => s.getAll());
+export const putRulebook = (b: StoredRulebook) => tx('rulebooks', 'readwrite', (s) => s.put(b));
+export const deleteRulebook = (id: string) => tx('rulebooks', 'readwrite', (s) => s.delete(id));
+export interface RuleNote { id: string; text: string; updatedAt: number }
+export const listRuleNotes = () => tx<RuleNote[]>('ruleNotes', 'readonly', (s) => s.getAll());
+export const putRuleNote = (n: RuleNote) => tx<unknown>('ruleNotes', 'readwrite', (s) => (n.text.trim() ? s.put(n) : s.delete(n.id)) as IDBRequest<unknown>);
 export const deleteCharacter = (id: string) => tx('characters', 'readwrite', (s) => s.delete(id));
 
 // ---- small settings in localStorage (may be unavailable; never required)
@@ -85,6 +116,21 @@ export async function readBinaryFiles(accept: string, multiple = true): Promise<
   const files = await pickFiles('Fonts', extensionsOf(accept), multiple);
   return files.map((f) => ({ name: f.name, data: f.data.buffer.slice(f.data.byteOffset, f.data.byteOffset + f.data.byteLength) as ArrayBuffer }));
 }
+
+/** Pick image files (any common picture format). */
+export async function readImages(multiple = true): Promise<StoredImage[]> {
+  const files = await pickFiles('Images', ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp'], multiple);
+  const typeOf = (n: string) => ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp' })[n.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/png';
+  return files.map((f) => ({ id: newId(), name: f.name, type: typeOf(f.name), data: f.data.buffer.slice(f.data.byteOffset, f.data.byteOffset + f.data.byteLength) as ArrayBuffer }));
+}
+
+/** Pick one or more files of any listed kind, as bytes. */
+export async function readAnyFiles(label: string, extensions: string[], multiple = true): Promise<{ name: string; data: Uint8Array }[]> {
+  return pickFiles(label, extensions, multiple);
+}
+
+/** Save bytes to a file; returns false when the player cancels the save dialog. */
+export const downloadBinary = (fileName: string, data: Uint8Array, label: string, extension: string, type: string): Promise<boolean> => saveBinaryFile(fileName, data, label, extension, type);
 
 /** Save text to a file; returns false when the player cancels the save dialog. */
 export const downloadText = (fileName: string, text: string): Promise<boolean> => saveTextFile(fileName, text);
