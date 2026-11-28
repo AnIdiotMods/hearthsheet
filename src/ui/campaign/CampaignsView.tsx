@@ -83,15 +83,13 @@ export function CampaignsView({ characters }: { characters: CharacterRecord[] })
       {list && list.length === 0 && <p className="muted">No campaigns yet. A campaign keeps your players, NPCs, battles, battle maps and notes together, and exports as one file with all its pictures.</p>}
       <div className="campaign-grid">
         {(list ?? []).map((c) => (
-          <div key={c.id} className="campaign-square" onClick={() => setOpenId(c.id)}>
-            {c.cover ? <Img id={c.cover} alt="" className="campaign-cover" /> : <span className="campaign-initial" aria-hidden>{c.name.slice(0, 1).toUpperCase()}</span>}
-            <div className="campaign-label">
-              <h3>{c.name}</h3><span className="sr-only">, </span>
-              <p className="small">{[`${c.players.length} player${c.players.length === 1 ? '' : 's'}`, `${c.npcs.length} NPC${c.npcs.length === 1 ? '' : 's'}`, `${c.maps.length} map${c.maps.length === 1 ? '' : 's'}`].join(' · ')}</p>
-              <div className="row card-actions" onClick={(e) => e.stopPropagation()}>
-                <button className="link" aria-label={`Export ${c.name}`} onClick={() => exportOne(c)}>Export</button>
-                <button className="link danger" aria-label={`Delete ${c.name}`} onClick={() => remove(c)}>Delete</button>
-              </div>
+          <div key={c.id} className="card campaign-card" onClick={() => setOpenId(c.id)}>
+            <div className="campaign-cover" aria-hidden>{c.cover ? <Img id={c.cover} alt="" /> : <span className="token-pic large">{c.name.slice(0, 1).toUpperCase()}</span>}</div>
+            <h3>{c.name}</h3><span className="sr-only">, </span>
+            <p className="muted">{[`${c.players.length} player${c.players.length === 1 ? '' : 's'}`, `${c.npcs.length} NPC${c.npcs.length === 1 ? '' : 's'}`, `${c.maps.length} map${c.maps.length === 1 ? '' : 's'}`].join(' · ')}</p>
+            <div className="row card-actions" onClick={(e) => e.stopPropagation()}>
+              <button className="link" aria-label={`Export ${c.name}`} onClick={() => exportOne(c)}>Export</button>
+              <button className="link danger" aria-label={`Delete ${c.name}`} onClick={() => remove(c)}>Delete</button>
             </div>
           </div>
         ))}
@@ -142,10 +140,13 @@ function CampaignView({ campaign: c, characters, onChange, onBack, onExport, onD
   }
   return (
     <div className="campaign">
-      <header className="campaign-head">
+      <header className="sheet-head campaign-head">
         <button className="link" onClick={onBack}>← Campaigns</button>
-        <TextInput className="name-input" aria-label="Campaign name" value={c.name} onChange={(v) => update({ name: v || 'Untitled campaign' })} />
-        <div className="row wrap">
+        <div className="title">
+          <TextInput className="name-input" aria-label="Campaign name" value={c.name} onChange={(v) => update({ name: v || 'Untitled campaign' })} />
+          <div className="muted">{[`${c.players.length} player${c.players.length === 1 ? '' : 's'}`, `${c.npcs.length} NPC${c.npcs.length === 1 ? '' : 's'}`, `${c.maps.length} map${c.maps.length === 1 ? '' : 's'}`].join(' · ')}</div>
+        </div>
+        <div className="row">
           <button onClick={setCover}>{c.cover ? 'Change picture…' : 'Add picture…'}</button>
           <button onClick={onExport}>Export</button>
           <button className="danger" onClick={onDelete}>Delete</button>
@@ -221,7 +222,7 @@ function People({ kind, campaign: c, characters, onChange, onOpen, onExport }: {
                 <h3>{s.name}</h3><span className="sr-only">, </span>
                 <p className="muted">{s.line || 'No class yet'}</p>
                 <div className="row card-actions" onClick={(e) => e.stopPropagation()}>
-                  <button className="link" aria-label={`Picture for ${s.name}`} onClick={() => setPicture(p)}>{p.image ? 'Change picture' : 'Add picture'}</button>
+                  <button className="link" aria-label={`Picture for ${s.name}`} onClick={() => setPicture(p)}>Picture</button>
                   <button className="link" aria-label={`Export ${s.name}`} onClick={() => onExport(p)}>Export</button>
                   <button className="link danger" aria-label={`Remove ${s.name}`} onClick={async () => {
                     if (await ask(`Remove ${s.name} from this campaign?`, { ok: 'Remove', danger: true })) onChange((l) => l.filter((x) => x.id !== p.id));
@@ -321,7 +322,7 @@ function NotesTab({ campaign: c, update }: { campaign: Campaign; update: Campaig
         </Modal>
       )}
       {boxNaming && <NamePrompt title="New box" label="Label" ok="Create" onClose={() => setBoxNaming(false)}
-        onOk={(label) => { setBoxNaming(false); update((cur) => ({ boxes: [...cur.boxes, { id: newId(), label, color: '#8a3b2a', notes: [] }] })); }} />}
+        onOk={(label) => { setBoxNaming(false); update((cur) => ({ boxes: [...cur.boxes, { id: newId(), label, color: '', notes: [] }] })); }} />}
     </div>
   );
 }
@@ -348,11 +349,12 @@ function NoteList({ notes, onChange }: { notes: CampaignNote[]; onChange: (n: Ca
 
 function Box({ box, onChange, onRemove }: { box: NoteBox; onChange: (b: NoteBox) => void; onRemove: () => void }) {
   return (
-    <section className="note-box" style={{ borderColor: box.color }}>
+    // Without a chosen color a box follows the theme's accent, so it reads well in light and dark mode.
+    <section className="note-box" style={box.color ? { borderLeftColor: box.color } : undefined}>
       <div className="row between wrap">
-        <TextInput className="box-label" aria-label="Box label" value={box.label} style={{ color: box.color }} onChange={(v) => onChange({ ...box, label: v })} />
+        <TextInput className="box-label" aria-label="Box label" value={box.label} style={box.color ? { color: box.color } : undefined} onChange={(v) => onChange({ ...box, label: v })} />
         <div className="row">
-          <input type="color" aria-label={`${box.label} color`} value={box.color} onChange={(e) => onChange({ ...box, color: e.target.value })} />
+          <input type="color" aria-label={`${box.label} color`} value={box.color || '#8a3b2a'} onChange={(e) => onChange({ ...box, color: e.target.value })} />
           <button className="small" onClick={() => onChange({ ...box, notes: [...box.notes, blankNote()] })} aria-label={`Add note to ${box.label}`}>Add note</button>
           <button className="link danger small" aria-label={`Delete box ${box.label}`} onClick={onRemove}>Delete box</button>
         </div>
