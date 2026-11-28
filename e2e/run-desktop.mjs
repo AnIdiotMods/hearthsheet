@@ -3,20 +3,21 @@
 // a path into them: xdotool on Linux, UI Automation on Windows.
 //
 //   node e2e/run-desktop.mjs --app <path to the app> --files <folder with the compendium> --out <folder>
-import { Builder, Key } from 'selenium-webdriver';
+import { Builder, Key, Origin } from 'selenium-webdriver';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pageSource from './page.js';
-import { steps, EXPORT_NAME } from './session.mjs';
+import { EXPORT_NAME } from './session.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const APP = resolve(arg('app'));
 const FILES = resolve(arg('files', '.'));
 const OUT = resolve(arg('out', 'e2e-out'));
 const WIN = platform() === 'win32';
+const { steps } = await import(arg('session') ? new URL(`file://${resolve(arg('session'))}`).href : './session.mjs');
 mkdirSync(OUT, { recursive: true });
 
 // Start from a fresh install: no saved characters, compendiums or settings.
@@ -109,16 +110,18 @@ function answerDialog(kind, path) {
 // ---- one step
 async function run(step) {
   if (step.shot) return shot(step.shot);
+  // Debugging aid: run a script in the page and record what it returns.
+  if (step.js) return d.executeAsyncScript(`const done = arguments[arguments.length - 1]; Promise.resolve((async () => { ${step.js} })()).then((r) => done(JSON.stringify(r)), (e) => done('error: ' + e));`);
   if (step.tap) {
-    const el = await until(`"${step.tap}"`, step.seconds ?? 15, () => page('tapTarget', step.tap));
+    const el = await until(`"${step.tap}"`, step.seconds ?? 15, () => page('tapTarget', step.tap, !!step.entry));
     await el.click();
     return;
   }
   if (step.fill) {
     const el = await until(`field "${step.fill}"`, 15, () => page('field', step.fill));
     await el.click();
-    await el.sendKeys(Key.chord(WIN ? Key.CONTROL : Key.CONTROL, 'a'), Key.BACK_SPACE);
-    await el.sendKeys(step.text);
+    await el.sendKeys(Key.chord(Key.CONTROL, 'a'), Key.BACK_SPACE);
+    if (step.text) await el.sendKeys(step.text);
     return;
   }
   if (step.choose) {
@@ -143,11 +146,27 @@ async function run(step) {
     return got;
   }
   if (step.pick) {
-    answerDialog('open', join(FILES, step.pick));
+    answerDialog('open', step.pick.startsWith('out:') ? join(OUT, step.pick.slice(4)) : join(FILES, step.pick));
     return;
   }
   if (step.save) {
-    answerDialog('save', exported);
+    const target = join(OUT, step.save);
+    rmSync(target, { force: true });
+    answerDialog('save', target);
+    return;
+  }
+  if (step.drag) {
+    // Press on the thing, move by whole squares (one square = the grid's on-screen size), let go.
+    const el = await until(`"${step.drag}"`, 15, () => page('tapTarget', step.drag) .then((e) => e || d.executeScript(`return [...document.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === arguments[0]) || null`, step.drag)));
+    const sq = await d.executeScript("const t = document.querySelector('.map-token'); return t ? t.getBoundingClientRect().width : 40;");
+    // Start just inside the top-left corner, in window coordinates (a big element such as the paint layer
+    // may run off screen, and WebDriver measures element offsets from the centre of the visible part).
+    const pt = await d.executeScript('const r = arguments[0].getBoundingClientRect(); return { x: Math.round(r.left + Math.min(r.width / 2, 12)), y: Math.round(r.top + Math.min(r.height / 2, 12)) };', el);
+    const actions = d.actions({ async: true });
+    await actions.move({ origin: Origin.VIEWPORT, x: pt.x, y: pt.y }).press()
+      .move({ origin: Origin.POINTER, x: Math.round(step.by[0] * sq * 0.5), y: Math.round(step.by[1] * sq * 0.5), duration: 150 })
+      .move({ origin: Origin.POINTER, x: Math.round(step.by[0] * sq * 0.5), y: Math.round(step.by[1] * sq * 0.5), duration: 150 })
+      .release().perform();
     return;
   }
   if (step.restart) {

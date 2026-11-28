@@ -90,6 +90,7 @@ for (const [i, s] of steps.entries()) {
   else if (s.pick) for (const y of pickFile[platform](COMPENDIUM)) add(y);
   else if (s.save) for (const y of saveFile[platform](EXPORT_NAME)) add(y);
   else if (s.restart) { add(`- stopApp`); add(`- launchApp`); }
+  else if (s.drag) add(`# (drag ${s.drag}: desktop drivers only)`);
   else throw new Error(`unknown step ${JSON.stringify(s)}`);
 }
 console.log(out.join('\n'));

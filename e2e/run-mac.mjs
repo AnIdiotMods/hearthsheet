@@ -118,6 +118,8 @@ async function run(step) {
   if (step.pick) return answerPanel('open', join(FILES, step.pick));
   if (step.save) return answerPanel('save', exported);
   if (step.restart) { await quit(); await sleep(1000); return launch(); }
+  if (step.drag) return { skipped: 'drag is checked by the desktop and phone-size runs' };
+  if (step.save && step.save !== EXPORT_NAME) return answerPanel('save', join(OUT, step.save));
   throw new Error(`unknown step ${JSON.stringify(step)}`);
 }
 
