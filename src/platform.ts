@@ -18,9 +18,9 @@ export function platformName(): string {
 export const isMobile = () => platformName() === 'Android' || platformName() === 'iOS';
 
 /** Hand a file to the system share sheet (Save to Files, Drive, mail, …). False when unsupported or cancelled. */
-async function shareFile(fileName: string, text: string, extension: string): Promise<boolean> {
+async function shareFile(fileName: string, data: string | Uint8Array, type: string): Promise<boolean> {
   try {
-    const file = new File([text], fileName, { type: extension === 'xml' ? 'application/xml' : 'text/plain' });
+    const file = new File([data as BlobPart], fileName, { type });
     if (!navigator.canShare?.({ files: [file] })) return false;
     await navigator.share({ files: [file], title: fileName });
     return true;
@@ -74,26 +74,27 @@ export async function pickFiles(label: string, extensions: string[], multiple = 
 export const decodeText = (data: Uint8Array) => new TextDecoder('utf-8').decode(data);
 
 /**
- * Save text to a file the player chooses. Returns false when they cancel.
+ * Save a file the player names and places. Returns false when they cancel.
  * In a browser the file goes to the downloads folder.
  */
-export async function saveTextFile(fileName: string, text: string, label = 'XML file', extension = 'xml'): Promise<boolean> {
+async function saveFile(fileName: string, data: string | Uint8Array, label: string, extension: string, type: string): Promise<boolean> {
   if (isNative()) {
     try {
       const { save } = await import('@tauri-apps/plugin-dialog');
-      const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+      const { writeFile, writeTextFile } = await import('@tauri-apps/plugin-fs');
       const path = await save({ defaultPath: fileName, ...(isMobile() ? {} : { filters: [{ name: label, extensions: [extension] }] }) });
       if (!path) return false;
-      await writeTextFile(path, text);
+      if (typeof data === 'string') await writeTextFile(path, data);
+      else await writeFile(path, data);
       return true;
     } catch (e) {
       // Where the system has no save dialog (iOS), the share sheet offers "Save to Files".
-      if (await shareFile(fileName, text, extension)) return true;
+      if (await shareFile(fileName, data, type)) return true;
       throw e;
     }
   }
-  if (isMobile() && await shareFile(fileName, text, extension)) return true;
-  const url = URL.createObjectURL(new Blob([text], { type: extension === 'xml' ? 'application/xml' : 'text/plain' }));
+  if (isMobile() && await shareFile(fileName, data, type)) return true;
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
@@ -103,3 +104,9 @@ export async function saveTextFile(fileName: string, text: string, label = 'XML 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return true;
 }
+
+export const saveTextFile = (fileName: string, text: string, label = 'XML file', extension = 'xml') =>
+  saveFile(fileName, text, label, extension, extension === 'xml' ? 'application/xml' : 'text/plain');
+
+export const saveBinaryFile = (fileName: string, data: Uint8Array, label: string, extension: string, type: string) =>
+  saveFile(fileName, data, label, extension, type);
