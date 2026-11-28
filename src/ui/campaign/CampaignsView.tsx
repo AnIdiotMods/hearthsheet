@@ -1,6 +1,6 @@
 // The Campaigns tab, for the DM: campaigns shown as squares, each with Players, NPCs, Battle (tracker
 // and battle maps) and Notes. Players and NPCs live inside the campaign, apart from the Characters tab.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as db from '../../store/db';
 import {
   Campaign, CampaignCharacter, CampaignNote, GalleryImage, NoteBox, exportCampaign, imagesUsed, importCampaign, newCampaign, newId,
@@ -21,13 +21,21 @@ export function CampaignsView({ characters }: { characters: CharacterRecord[] })
   const [list, setList] = useState<Campaign[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
+  // The latest campaigns, so a change that finishes later (after a file dialog, say) applies to what is
+  // saved now rather than to the copy that existed when it started.
+  const latest = useRef<Campaign[]>([]);
 
-  useEffect(() => { db.listCampaigns().then(setList).catch(() => setList([])); }, []);
+  useEffect(() => { db.listCampaigns().then((l) => { latest.current = l; setList(l); }).catch(() => setList([])); }, []);
 
   const save = (c: Campaign) => {
     const next = { ...c, updatedAt: Date.now() };
-    setList((l) => [next, ...(l ?? []).filter((x) => x.id !== c.id)]);
+    latest.current = [next, ...latest.current.filter((x) => x.id !== c.id)];
+    setList(latest.current);
     void db.putCampaign(next);
+  };
+  const change = (id: string, fn: (c: Campaign) => Campaign) => {
+    const cur = latest.current.find((x) => x.id === id);
+    if (cur) save(fn(cur));
   };
   const create = (name: string) => {
     const c = newCampaign(name.trim() || 'New campaign');
@@ -38,7 +46,8 @@ export function CampaignsView({ characters }: { characters: CharacterRecord[] })
     if (!(await ask(`Delete the campaign “${c.name}” with its players, NPCs, battles, maps and notes? This cannot be undone. Export it first to keep a copy.`, { ok: 'Delete', danger: true }))) return;
     for (const id of imagesUsed(c)) { await db.deleteImage(id); forgetImage(id); }
     await db.deleteCampaign(c.id);
-    setList((l) => (l ?? []).filter((x) => x.id !== c.id));
+    latest.current = latest.current.filter((x) => x.id !== c.id);
+    setList(latest.current);
     if (openId === c.id) setOpenId(null);
   };
   const exportOne = async (c: Campaign) => {
@@ -60,7 +69,7 @@ export function CampaignsView({ characters }: { characters: CharacterRecord[] })
   };
 
   const open = list?.find((c) => c.id === openId);
-  if (open) return <CampaignView key={open.id} campaign={open} characters={characters} onSave={save} onBack={() => setOpenId(null)} onExport={() => exportOne(open)} onDelete={() => remove(open)} />;
+  if (open) return <CampaignView key={open.id} campaign={open} characters={characters} onChange={(fn) => change(open.id, fn)} onBack={() => setOpenId(null)} onExport={() => exportOne(open)} onDelete={() => remove(open)} />;
 
   return (
     <div className="campaigns">
@@ -107,14 +116,17 @@ export function NamePrompt({ title, label, ok, initial = '', onOk, onClose }: { 
   );
 }
 
-function CampaignView({ campaign: c, characters, onSave, onBack, onExport, onDelete }: {
-  campaign: Campaign; characters: CharacterRecord[]; onSave: (c: Campaign) => void; onBack: () => void; onExport: () => void; onDelete: () => void;
+/** Change part of a campaign. A function receives the latest saved campaign. */
+export type CampaignUpdate = (p: Partial<Campaign> | ((c: Campaign) => Partial<Campaign>)) => void;
+
+function CampaignView({ campaign: c, characters, onChange, onBack, onExport, onDelete }: {
+  campaign: Campaign; characters: CharacterRecord[]; onChange: (fn: (c: Campaign) => Campaign) => void; onBack: () => void; onExport: () => void; onDelete: () => void;
 }) {
   const { exportText } = useApp();
   const exportXml = (r: CharacterRecord) => { const ch = Character.parse(r.xml); exportText(`${db.safeFileName(ch.name)}.xml`, ch.serialize()); };
   const [sub, setSub] = useState<Sub>('players');
   const [sheet, setSheet] = useState<{ kind: 'players' | 'npcs'; id: string } | null>(null);
-  const update = (patch: Partial<Campaign>) => onSave({ ...c, ...patch });
+  const update: CampaignUpdate = (p) => onChange((cur) => ({ ...cur, ...(typeof p === 'function' ? p(cur) : p) }));
   const setCover = async () => {
     const [img] = await addImages(false);
     if (img) update({ cover: img.id });
@@ -124,7 +136,7 @@ function CampaignView({ campaign: c, characters, onSave, onBack, onExport, onDel
   if (sheet && open) {
     return (
       <Sheet key={open.id} record={open} onBack={() => setSheet(null)}
-        onSave={(r) => update({ [sheet.kind]: c[sheet.kind].map((p) => (p.id === r.id ? { ...p, ...r } : p)) })}
+        onSave={(r) => update((cur) => ({ [sheet.kind]: cur[sheet.kind].map((p) => (p.id === r.id ? { ...p, ...r } : p)) }))}
         onExport={exportXml} />
     );
   }
@@ -144,8 +156,8 @@ function CampaignView({ campaign: c, characters, onSave, onBack, onExport, onDel
       <nav className="tabs">
         {(Object.keys(SUB_LABEL) as Sub[]).map((s) => <button key={s} className={sub === s ? 'active' : ''} onClick={() => setSub(s)}>{SUB_LABEL[s]}</button>)}
       </nav>
-      {sub === 'players' && <People kind="players" campaign={c} characters={characters} onExport={exportXml} onChange={(players) => update({ players })} onOpen={(id) => setSheet({ kind: 'players', id })} />}
-      {sub === 'npcs' && <People kind="npcs" campaign={c} characters={characters} onExport={exportXml} onChange={(npcs) => update({ npcs })} onOpen={(id) => setSheet({ kind: 'npcs', id })} />}
+      {sub === 'players' && <People kind="players" campaign={c} characters={characters} onExport={exportXml} onChange={(fn) => update((cur) => ({ players: fn(cur.players) }))} onOpen={(id) => setSheet({ kind: 'players', id })} />}
+      {sub === 'npcs' && <People kind="npcs" campaign={c} characters={characters} onExport={exportXml} onChange={(fn) => update((cur) => ({ npcs: fn(cur.npcs) }))} onOpen={(id) => setSheet({ kind: 'npcs', id })} />}
       {sub === 'battle' && <BattleTab campaign={c} update={update} />}
       {sub === 'notes' && <NotesTab campaign={c} update={update} />}
     </div>
@@ -155,7 +167,7 @@ function CampaignView({ campaign: c, characters, onSave, onBack, onExport, onDel
 // ---------------------------------------------------------------- players and NPCs
 
 function People({ kind, campaign: c, characters, onChange, onOpen, onExport }: {
-  kind: 'players' | 'npcs'; campaign: Campaign; characters: CharacterRecord[]; onChange: (list: CampaignCharacter[]) => void; onOpen: (id: string) => void; onExport: (r: CharacterRecord) => void;
+  kind: 'players' | 'npcs'; campaign: Campaign; characters: CharacterRecord[]; onChange: (fn: (list: CampaignCharacter[]) => CampaignCharacter[]) => void; onOpen: (id: string) => void; onExport: (r: CharacterRecord) => void;
 }) {
   const { options, toast } = useApp();
   const list = c[kind];
@@ -164,7 +176,7 @@ function People({ kind, campaign: c, characters, onChange, onOpen, onExport }: {
   const [naming, setNaming] = useState(false);
   const label = kind === 'players' ? 'player character' : 'NPC';
 
-  const add = (recs: CampaignCharacter[]) => onChange([...list, ...recs]);
+  const add = (recs: CampaignCharacter[]) => onChange((l) => [...l, ...recs]);
   const importXml = async () => {
     const files = await db.readFiles('.xml,text/xml');
     const added: CampaignCharacter[] = [];
@@ -181,7 +193,7 @@ function People({ kind, campaign: c, characters, onChange, onOpen, onExport }: {
   };
   const setPicture = async (p: CampaignCharacter) => {
     const [img] = await addImages(false);
-    if (img) onChange(list.map((x) => (x.id === p.id ? { ...x, image: img.id } : x)));
+    if (img) onChange((l) => l.map((x) => (x.id === p.id ? { ...x, image: img.id } : x)));
   };
 
   return (
@@ -212,7 +224,7 @@ function People({ kind, campaign: c, characters, onChange, onOpen, onExport }: {
                   <button className="link" aria-label={`Picture for ${s.name}`} onClick={() => setPicture(p)}>{p.image ? 'Change picture' : 'Add picture'}</button>
                   <button className="link" aria-label={`Export ${s.name}`} onClick={() => onExport(p)}>Export</button>
                   <button className="link danger" aria-label={`Remove ${s.name}`} onClick={async () => {
-                    if (await ask(`Remove ${s.name} from this campaign?`, { ok: 'Remove', danger: true })) onChange(list.filter((x) => x.id !== p.id));
+                    if (await ask(`Remove ${s.name} from this campaign?`, { ok: 'Remove', danger: true })) onChange((l) => l.filter((x) => x.id !== p.id));
                   }}>Remove</button>
                 </div>
               </div>
@@ -243,17 +255,17 @@ function People({ kind, campaign: c, characters, onChange, onOpen, onExport }: {
 
 // ---------------------------------------------------------------- notes
 
-function NotesTab({ campaign: c, update }: { campaign: Campaign; update: (p: Partial<Campaign>) => void }) {
+function NotesTab({ campaign: c, update }: { campaign: Campaign; update: CampaignUpdate }) {
   const [viewing, setViewing] = useState<GalleryImage | null>(null);
   const [boxNaming, setBoxNaming] = useState(false);
   const addPictures = async (kind: 'map' | 'art') => {
     const imgs = await addImages(true);
-    if (imgs.length) update({ gallery: [...c.gallery, ...imgs.map((i) => ({ id: newId(), image: i.id, kind, caption: i.name.replace(/\.[a-z0-9]+$/i, ''), subcaption: '', addedAt: Date.now() }))] });
+    if (imgs.length) update((cur) => ({ gallery: [...cur.gallery, ...imgs.map((i) => ({ id: newId(), image: i.id, kind, caption: i.name.replace(/\.[a-z0-9]+$/i, ''), subcaption: '', addedAt: Date.now() }))] }));
   };
-  const setPic = (g: GalleryImage) => update({ gallery: c.gallery.map((x) => (x.id === g.id ? g : x)) });
+  const setPic = (g: GalleryImage) => update((cur) => ({ gallery: cur.gallery.map((x) => (x.id === g.id ? g : x)) }));
   const removePic = async (g: GalleryImage) => {
     if (!(await ask(`Remove “${g.caption || 'this picture'}”?`, { ok: 'Remove', danger: true }))) return;
-    update({ gallery: c.gallery.filter((x) => x.id !== g.id) });
+    update((cur) => ({ gallery: cur.gallery.filter((x) => x.id !== g.id) }));
     void db.deleteImage(g.image); forgetImage(g.image);
   };
   const gallery = (kind: 'map' | 'art') => c.gallery.filter((g) => g.kind === kind);
@@ -285,7 +297,7 @@ function NotesTab({ campaign: c, update }: { campaign: Campaign; update: (p: Par
       <section className="panel">
         <div className="row between wrap">
           <h3>Notes</h3>
-          <button onClick={() => update({ notes: [...c.notes, blankNote()] })}>Add note</button>
+          <button onClick={() => update((cur) => ({ notes: [...cur.notes, blankNote()] }))}>Add note</button>
         </div>
         <NoteList notes={c.notes} onChange={(notes) => update({ notes })} />
       </section>
@@ -297,8 +309,8 @@ function NotesTab({ campaign: c, update }: { campaign: Campaign; update: (p: Par
         </div>
         <p className="muted small">Labeled boxes keep related notes together: villains, factions, loot, session recaps…</p>
         <div className="note-boxes">
-          {c.boxes.map((b) => <Box key={b.id} box={b} onChange={(nb) => update({ boxes: c.boxes.map((x) => (x.id === b.id ? nb : x)) })}
-            onRemove={async () => { if (await ask(`Delete the box “${b.label}” and its notes?`, { ok: 'Delete', danger: true })) update({ boxes: c.boxes.filter((x) => x.id !== b.id) }); }} />)}
+          {c.boxes.map((b) => <Box key={b.id} box={b} onChange={(nb) => update((cur) => ({ boxes: cur.boxes.map((x) => (x.id === b.id ? nb : x)) }))}
+            onRemove={async () => { if (await ask(`Delete the box “${b.label}” and its notes?`, { ok: 'Delete', danger: true })) update((cur) => ({ boxes: cur.boxes.filter((x) => x.id !== b.id) })); }} />)}
         </div>
       </section>
 
@@ -309,7 +321,7 @@ function NotesTab({ campaign: c, update }: { campaign: Campaign; update: (p: Par
         </Modal>
       )}
       {boxNaming && <NamePrompt title="New box" label="Label" ok="Create" onClose={() => setBoxNaming(false)}
-        onOk={(label) => { setBoxNaming(false); update({ boxes: [...c.boxes, { id: newId(), label, color: '#8a3b2a', notes: [] }] }); }} />}
+        onOk={(label) => { setBoxNaming(false); update((cur) => ({ boxes: [...cur.boxes, { id: newId(), label, color: '#8a3b2a', notes: [] }] })); }} />}
     </div>
   );
 }
