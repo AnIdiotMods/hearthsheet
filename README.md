@@ -49,7 +49,22 @@ automatically once they are added as repository secrets).
 Data is stored locally on each device (the app's own storage). Export characters and compendiums to
 back them up or move them between devices; the files are the same on every platform.
 
-## Features (v0.4)
+## Features (v0.5)
+
+- **Campaigns (for the DM):** campaigns shown as squares, each with **Players** (import character
+  XML or copy from the Characters tab), **NPCs** (full characters or quick name-only ones), kept apart
+  from the Characters tab; **Battle**: an initiative tracker (roll or type initiative, turn order,
+  Next turn, rounds, hit points with temporary HP, conditions that count down, damage dealt by each
+  combatant per round and in total, undo) and **battle maps** (upload a map picture or use a blank grid,
+  line the grid up with the picture, tokens sized by creature size with their own pictures, imported map
+  pieces, a paint layer with any color and an eraser that only removes paint); **Notes**: area maps and
+  art with captions and sub-captions, notes, and labeled boxes of notes. A campaign exports and imports
+  as one .zip with all of its pictures.
+- **Rules:** a small encyclopedia with a beginner's guide (how the game works, making a character, how
+  rolls work, common terms) and the core rules by topic, written for Hearthsheet. Search by keyword,
+  keep notes on every article, and import your own rulebooks (PDF, Markdown/Homebrewery, HTML or text),
+  which are split into searchable sections.
+- **Cookie:** click the cookie beside "Hearthsheet"; Settings shows the count and can swap the picture.
 
 - **Compendium:** import any number of XML files, enable or disable each file, browse and search
   races, classes, backgrounds, feats, spells, items and monsters, and export the merged library.
