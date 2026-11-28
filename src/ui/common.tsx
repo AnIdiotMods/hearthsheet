@@ -121,8 +121,9 @@ export function TextInput({ value, onChange, ...rest }: { value: string; onChang
   );
 }
 
-export function NumberInput({ value, onChange, min, max, className, ariaLabel }: {
+export function NumberInput({ value, onChange, min, max, className, ariaLabel, decimals, step }: {
   value: number; onChange: (n: number) => void; min?: number; max?: number; className?: string; ariaLabel?: string;
+  /** Allow numbers like 0.5. */ decimals?: boolean; step?: number;
 }) {
   // While typing, keep the text as typed (it may be empty or just "-"); a valid number is applied as
   // soon as it is typed, and anything else goes back to the current value when the field loses focus.
@@ -130,11 +131,11 @@ export function NumberInput({ value, onChange, min, max, className, ariaLabel }:
   const shown = draft ?? String(Number.isFinite(value) ? value : 0);
   return (
     <input type="number" inputMode={min !== undefined && min >= 0 ? 'numeric' : undefined} className={className} value={shown}
-      min={min} max={max} aria-label={ariaLabel}
+      min={min} max={max} step={step} aria-label={ariaLabel}
       onFocus={(e) => e.target.select()}
       onChange={(e) => {
         setDraft(e.target.value);
-        const n = parseInt(e.target.value, 10);
+        const n = decimals ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
         if (Number.isFinite(n)) onChange(max !== undefined ? Math.min(max, min !== undefined ? Math.max(min, n) : n) : min !== undefined ? Math.max(min, n) : n);
       }}
       onBlur={() => setDraft(null)} />
