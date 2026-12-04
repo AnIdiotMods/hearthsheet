@@ -226,6 +226,8 @@ input.narrow-num { width: 60px; }
 .slot-level { display: flex; align-items: center; gap: 4px; }
 .slot-level span { min-width: 34px; color: var(--muted); }
 .slot-level.pact span { min-width: auto; }
+.spell-points { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.spell-points .points { width: 4.5em; }
 .counter-name { min-width: 160px; }
 input.qty { width: 64px; }
 .currency .field input { width: 80px; }

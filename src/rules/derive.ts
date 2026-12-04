@@ -1,6 +1,7 @@
 // Rules engine: derives the character sheet from the character document.
 // Pure functions of (character, app state, options); no UI or storage.
 
+import { SpellPoints, spellPointLevel, spellPointsFor } from './spellpoints';
 import {
   ABBR, ABILITIES, Ability, ClassFeature, Counter, Modifier, SKILLS, Trait, backgroundView, canonicalSkill, classView,
   isOptionalRule, isSkill, itemView, proficiencyNames, raceView, stripLevelPrefix, traitsOf,
@@ -107,6 +108,8 @@ export interface Sheet {
   slots: number[];               // combined (index 1..9)
   slotsUsed: number[];
   pact: { level: number; count: number } | null;
+  /** The spell points pool (optional rule); null for characters without spell slots of their own. */
+  spellPoints: (SpellPoints & { on: boolean; used: number; highUsed: number[] }) | null;
   attacks: Attack[];
   features: ActiveFeature[];
   counters: (Counter & { source: string; builtin?: boolean; unlimited?: boolean })[];
@@ -527,6 +530,7 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   let casterLevel = 0;
   let pact: Sheet['pact'] = null;
   const ownSlots: number[][] = [];
+  const casterLevels: { kind: string; level: number }[] = [];
   for (const { ce, cv, level: lv, active, names } of classes) {
     const ability = classSpellAbility(ce) ?? cv.spellAbility ?? guessSpellAbility(active);
     const settings = castingSettings(ce);
@@ -553,6 +557,7 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
       if (lvl > 0) pact = { level: lvl, count: slots[lvl] };
     } else {
       ownSlots.push(slots);
+      casterLevels.push({ kind, level: lv });
       const r = opts.multiclassRounding === '2024' ? Math.ceil : Math.floor;
       casterLevel += kind === 'full' ? lv : kind === 'half' ? r(lv / 2) : kind === 'third' ? Math.floor(lv / 3) : 0;
     }
@@ -562,6 +567,11 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   // Used slots come from the stored <slotsCurrent> (combined), clamped to the computed totals.
   const stored = c.slots, storedCur = c.slotsCurrent;
   const slotsUsed = slots.map((total, i) => (i === 0 ? 0 : Math.max(0, Math.min(total, (stored[i] ?? total) - (storedCur[i] ?? total)))));
+  const pool = spellPointsFor(spellPointLevel(casterLevels, casterLevel));
+  const spState = app.spellPoints;
+  const spellPoints = pool ? {
+    ...pool, on: !!spState?.on, used: Math.min(pool.max, Math.max(0, spState?.used ?? 0)), highUsed: spState?.high ?? [],
+  } : null;
 
   // ---- attacks
   const weaponProfText = [...prof.weapons].join(', ').toLowerCase();
@@ -660,7 +670,7 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
     passivePerception: 10 + skill('Perception') + bonus('passive perception') + obs,
     passiveInvestigation: 10 + skill('Investigation') + bonus('passive investigation') + obs,
     passiveInsight: 10 + skill('Insight') + bonus('passive insight'),
-    hpMax, hitDice, spellcasting, slots, slotsUsed, pact, attacks, features, counters,
+    hpMax, hitDice, spellcasting, slots, slotsUsed, pact, spellPoints, attacks, features, counters,
     proficiencies: {
       armor: [...prof.armor], weapons: [...prof.weapons], tools: [...prof.tools],
       other: [...prof.other].filter((p) => !isSkill(p)),
