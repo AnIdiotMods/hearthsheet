@@ -47,6 +47,8 @@ export interface AppState {
   inspiration: boolean;
   exhaustion: number;
   hpTemp: number;
+  /** Spell points (optional rule): switched on, points spent, and 6th-level-and-higher spells cast since the last long rest. */
+  spellPoints?: { on: boolean; used: number; high: number[] };
 }
 export const emptyAppState = (): AppState => ({
   pactUsed: 0, countersUsed: {}, deathSaves: { success: 0, failure: 0 }, conditions: [], inspiration: false,

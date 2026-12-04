@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import {
   CompendiumFile, Entry, KINDS, KIND_LABEL, Kind, backgroundView, classView, exportLibrary, featView, fieldsOf,
-  itemView, monsterView, raceView, spellView, ABBR, ABILITIES, WEAPON_PROPERTIES, Roll,
+  itemView, monsterView, raceView, spellView, ABBR, ABILITIES, WEAPON_PROPERTIES, Roll, ownsFeature, stripLevelPrefix,
 } from '../model/compendium';
 import { RichText, RollChip, signed, useApp } from './common';
 import { mod } from '../rules/derive';
@@ -17,14 +17,23 @@ interface Props {
 
 export function CompendiumView({ files, onImport, onLoadSample, onToggle, onRemove }: Props) {
   const { lib, exportText } = useApp();
-  const [kind, setKind] = useState<Kind>('spell');
+  const [tab, setTab] = useState<Kind | 'subclass'>('spell');
+  const kind: Kind = tab === 'subclass' ? 'class' : tab;
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<Entry | null>(null);
   const [showWarnings, setShowWarnings] = useState(false);
+  // Subclasses tab: pick a class, then one of its subclasses.
+  const [subClass, setSubClass] = useState<Entry | null>(null);
+  const [subSel, setSubSel] = useState<string | null>(null);
+  const classes = useMemo(() => lib.byKind.class.map((e) => ({ e, v: classView(e.el) })), [lib]);
+  const subCount = classes.reduce((n, c) => n + c.v.subclasses.length, 0);
+  const picked = subClass ? classes.find((c) => c.e.el === subClass.el) : undefined;
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     return lib.byKind[kind].filter((e) => !t || e.name.toLowerCase().includes(t));
   }, [lib, kind, q]);
+  const openTab = (k: Kind | 'subclass') => { setTab(k); setSel(null); setSubClass(null); setSubSel(null); };
+  const pickedSubs = picked ? picked.v.subclasses.filter((n) => !q.trim() || n.toLowerCase().includes(q.trim().toLowerCase())) : [];
 
   return (
     <div className="compendium">
@@ -65,11 +74,49 @@ export function CompendiumView({ files, onImport, onLoadSample, onToggle, onRemo
       <div className="browser">
         <nav className="kind-tabs">
           {KINDS.map((k) => (
-            <button key={k} className={k === kind ? 'active' : ''} onClick={() => { setKind(k); setSel(null); }}>
-              {KIND_LABEL[k]} <span className="count">{lib.byKind[k].length}</span>
-            </button>
+            <Fragment key={k}>
+              <button className={k === tab ? 'active' : ''} onClick={() => openTab(k)}>
+                {KIND_LABEL[k]} <span className="count">{lib.byKind[k].length}</span>
+              </button>
+              {k === 'class' && (
+                <button className={tab === 'subclass' ? 'active' : ''} onClick={() => openTab('subclass')}>
+                  Subclasses <span className="count">{subCount}</span>
+                </button>
+              )}
+            </Fragment>
           ))}
         </nav>
+        {tab === 'subclass' ? (
+          <div className={`split ${subSel ? 'has-selection' : ''}`}>
+            <div className="list-pane">
+              {picked && <button className="link" onClick={() => { setSubClass(null); setSubSel(null); setQ(''); }}>← All classes</button>}
+              <input type="search" placeholder={picked ? `Search ${picked.v.name} subclasses…` : 'Search classes…'} aria-label={picked ? 'Search subclasses' : 'Search classes'} value={q} onChange={(e) => setQ(e.target.value)} />
+              {!picked && classes.length === 0 && <p className="muted">No classes in your compendium yet.</p>}
+              <ul className="entry-list">
+                {!picked && list.map((e) => {
+                  const n = classes.find((c) => c.e.el === e.el)?.v.subclasses.length ?? 0;
+                  return (
+                    <li key={e.name} onClick={() => { setSubClass(e); setSubSel(null); setQ(''); }}>
+                      <span>{e.name}</span><span className="sr-only">, </span><span className="muted small">{n} subclass{n === 1 ? '' : 'es'}</span>
+                    </li>
+                  );
+                })}
+                {picked && pickedSubs.map((n) => (
+                  <li key={n} className={subSel === n ? 'active' : ''} onClick={() => setSubSel(n)}>
+                    <span>{n}</span><span className="sr-only">, </span>
+                    <span className="muted small">{picked.v.subclassLabel}</span>
+                  </li>
+                ))}
+              </ul>
+              {picked && picked.v.subclasses.length === 0 && <p className="muted">Your compendium has no subclasses for {picked.v.name}.</p>}
+            </div>
+            <div className="detail-pane">
+              {subSel && <button className="back-button" onClick={() => setSubSel(null)}>← Back to the list</button>}
+              {picked && subSel ? <SubclassDetail cv={picked.v} name={subSel} />
+                : <p className="muted">{picked ? 'Select a subclass.' : 'Select a class to see its subclasses.'}</p>}
+            </div>
+          </div>
+        ) : (
         <div className={`split ${sel ? 'has-selection' : ''}`}>
           <div className="list-pane">
             <input type="search" placeholder={`Search ${KIND_LABEL[kind].toLowerCase()}…`} aria-label={`Search ${KIND_LABEL[kind].toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -86,8 +133,43 @@ export function CompendiumView({ files, onImport, onLoadSample, onToggle, onRemo
             {sel ? <EntryDetail entry={sel} /> : <p className="muted">Select an entry.</p>}
           </div>
         </div>
+        )}
       </div>
     </div>
+  );
+}
+
+/** "Path of the Berserker: Frenzy" reads as "Frenzy" on the Berserker's own page. */
+const withoutSubclass = (feature: string, sub: string) => {
+  const n = stripLevelPrefix(feature);
+  return n.toLowerCase().startsWith(`${sub.toLowerCase()}:`) ? n.slice(sub.length + 1).trim() : n;
+};
+
+/** One subclass: its features by level, taken from the class's optional features. */
+function SubclassDetail({ cv, name }: { cv: ReturnType<typeof classView>; name: string }) {
+  const features = cv.features.filter((f) => f.optional && ownsFeature(cv, f, name));
+  const counters = cv.counters.filter((ct) => ct.subclass && ct.subclass.toLowerCase() === name.toLowerCase());
+  const levels = [...new Set([...features.map((f) => f.level), ...counters.map((c) => c.level)])].sort((a, b) => a - b);
+  return (
+    <article>
+      <h2>{name}</h2>
+      <p className="muted">{cv.name} · {cv.subclassLabel}</p>
+      {levels.length === 0 && <p className="muted">No features found for this subclass.</p>}
+      {levels.map((lv) => (
+        <section key={lv}>
+          <h3>Level {lv}</h3>
+          {counters.filter((ct) => ct.level === lv).map((ct, i) => <p key={i} className="small muted">Resource: {ct.name} {ct.value} ({ct.reset === 'S' ? 'short rest' : 'long rest'})</p>)}
+          {features.filter((f) => f.level === lv).map((f, i) => (
+            <details key={i} open={features.length <= 8}>
+              <summary>{withoutSubclass(f.name, name)}</summary>
+              <RichText text={f.text} label={f.name} />
+              <Rolls rolls={f.rolls} label={f.name} />
+              {f.modifiers.length > 0 && <p className="muted small">Modifiers: {f.modifiers.map((m) => m.raw).join('; ')}</p>}
+            </details>
+          ))}
+        </section>
+      ))}
+    </article>
   );
 }
 

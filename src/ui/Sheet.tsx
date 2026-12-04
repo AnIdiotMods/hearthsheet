@@ -30,6 +30,7 @@ import { ask, tell } from './dialogs';
 import { useBackHandler } from './back';
 import { AdjustedStat, adjustmentOf, setAdjustment } from '../model/adjustments';
 import { castingSettings, setCastingSettings } from '../model/casting';
+import { ONCE_PER_REST_LEVEL, SPELL_POINT_COST, canSpend } from '../rules/spellpoints';
 
 
 type Tab = 'main' | 'spells' | 'inventory' | 'features' | 'creatures' | 'notes' | 'xml';
@@ -100,6 +101,7 @@ export function Sheet({ record, onSave, onBack, onExport }: {
     for (const k of ch.classes) syncClassSlots(k);
     a.pactUsed = 0;
     a.countersUsed = {};
+    if (a.spellPoints) a.spellPoints = { ...a.spellPoints, used: 0, high: [] };
     a.deathSaves = { success: 0, failure: 0 };
     a.exhaustion = Math.max(0, a.exhaustion - 1);
     for (const cr of ch.creatures) { setHpCurrent(cr, hpMaxOf(cr)); setHpTemp(cr, 0); }
@@ -111,7 +113,7 @@ export function Sheet({ record, onSave, onBack, onExport }: {
       if (r > 0) setHdCurrent(ce, hdCurrent(ce) + r);
       regain -= r;
     }
-    toast(`Long rest: hit points, spell slots and resources restored${ch.creatures.length ? ', creatures healed' : ''}.`);
+    toast(`Long rest: hit points, spell ${s.spellPoints?.on ? 'points' : 'slots'} and resources restored${ch.creatures.length ? ', creatures healed' : ''}.`);
   });
 
   return (
@@ -398,9 +400,21 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
     const cur = sheet.slots.map((t, i) => (i === 0 ? t : Math.max(0, t - (i === l ? n : sheet.slotsUsed[i]))));
     ch.setSlots(sheet.slots, cur);
   });
+  const sp = sheet.spellPoints;
+  const pointsOn = !!sp?.on;
+  const spend = (level: number) => {
+    if (!sp) return;
+    const ok = canSpend(sp, sp.used, sp.highUsed, level);
+    if (!ok.ok) { void tell(ok.reason); return; }
+    mutate((_, a) => {
+      const cur = a.spellPoints ?? { on: true, used: 0, high: [] };
+      a.spellPoints = { ...cur, used: cur.used + SPELL_POINT_COST[level], high: level >= ONCE_PER_REST_LEVEL ? [...cur.high, level] : cur.high };
+    });
+  };
   const cast = (level: number) => {
     if (level === 0) return;
     if (sheet.pact && sheet.pact.level >= level && app.pactUsed < sheet.pact.count) { mutate((_, a) => { a.pactUsed += 1; }); return; }
+    if (pointsOn) { spend(level); return; }
     for (let l = level; l <= 9; l++) {
       if (sheet.slotsUsed[l] < sheet.slots[l]) { setUsed(l, sheet.slotsUsed[l] + 1); return; }
     }
@@ -424,9 +438,38 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
             </div>
           ))}
         </div>
-        {(maxSlot > 0 || sheet.pact) && (
+        {sp && (
+          <label className="check small" title="Optional rule: a pool of points replaces your spell slots. Pact Magic slots stay as they are.">
+            <input type="checkbox" checked={pointsOn} onChange={(e) => mutate((_, a) => { a.spellPoints = { used: 0, high: [], ...a.spellPoints, on: e.target.checked }; })} /> Use spell points instead of spell slots
+          </label>
+        )}
+        {pointsOn && sp && (
+          <div className="spell-points">
+            <span className="row">
+              <b>Spell points</b>
+              <NumberInput className="points" value={sp.max - sp.used} min={0} max={sp.max} ariaLabel="Spell points remaining"
+                onChange={(n) => mutate((_, a) => { a.spellPoints = { on: true, high: [], ...a.spellPoints, used: sp.max - Math.max(0, Math.min(sp.max, n)) }; })} />
+              <span className="muted">/ {sp.max}</span>
+              <span className="muted small">up to {ordinal(sp.maxLevel)} level · restored on a long rest</span>
+            </span>
+            <span className="row wrap">
+              {Array.from({ length: sp.maxLevel }, (_, i) => i + 1).map((l) => {
+                const ok = canSpend(sp, sp.used, sp.highUsed, l);
+                const usedHigh = l >= ONCE_PER_REST_LEVEL && sp.highUsed.includes(l);
+                return (
+                  <button key={l} className="small" disabled={!ok.ok} title={ok.ok ? `Spend ${SPELL_POINT_COST[l]} points to cast a ${ordinal(l)}-level spell` : ok.reason}
+                    onClick={() => spend(l)}>
+                    {ordinal(l)} · {SPELL_POINT_COST[l]} pts{usedHigh ? ' (used)' : ''}
+                  </button>
+                );
+              })}
+            </span>
+            {sp.maxLevel >= ONCE_PER_REST_LEVEL && <span className="muted small">Spells of {ordinal(ONCE_PER_REST_LEVEL)} level and higher: one of each level per long rest.</span>}
+          </div>
+        )}
+        {((maxSlot > 0 && !pointsOn) || sheet.pact) && (
           <div className="slots">
-            {Array.from({ length: maxSlot }, (_, i) => i + 1).map((l) => (
+            {!pointsOn && Array.from({ length: maxSlot }, (_, i) => i + 1).map((l) => (
               <div key={l} className="slot-level">
                 <span className="small">{ordinal(l)}</span>
                 {Array.from({ length: sheet.slots[l] }, (_, j) => (
