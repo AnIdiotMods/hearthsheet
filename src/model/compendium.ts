@@ -721,9 +721,55 @@ export function spellClassMatches(entry: string, className: string, subclasses: 
   return subclasses.some((s) => sub.includes(s.toLowerCase()) || s.toLowerCase().includes(sub.replace(/\s*\(.*\)\s*$/, '')));
 }
 
+const bonusMod = (target: string, value: number): Modifier =>
+  ({ category: 'bonus', target, value, dynamic: null, mode: 'add', raw: `${target} +${value}` });
+
+/**
+ * Many compendiums give magic items no <modifier> elements; the bonus is only in the name
+ * ("+2 Studded Leather Armor") and the description ("You have a +2 bonus to AC while wearing
+ * this armor."). Read the common, unconditional forms so the sheet applies them.
+ */
+export function implicitItemModifiers(name: string, type: string, text: string, weapon: boolean): Modifier[] {
+  const out: Modifier[] = [];
+  const add = (m: Modifier) => { if (!out.some((o) => o.category === m.category && o.target === m.target)) out.push(m); };
+  for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
+    // Conditional bonuses ("if you are wearing no armor", "against", "when you") stay manual.
+    if (/\b(if|unless|against|when you|instead)\b/i.test(s)) continue;
+    let m = /\+(\d+) bonus to (?:your )?(?:AC|Armor Class)\b/i.exec(s);
+    if (m) add(bonusMod('ac', +m[1]));
+    m = /\+(\d+) bonus to (?:(?:AC|Armor Class) and )?saving throws\b/i.exec(s);
+    if (m) add(bonusMod('saving throws', +m[1]));
+    m = /\+(\d+) bonus to (?:the )?spell attack rolls/i.exec(s);
+    if (m) {
+      add(bonusMod('spell attack', +m[1]));
+      if (/saving throw DCs?/i.test(s)) add(bonusMod('spell dc', +m[1]));
+    }
+    if (weapon) {
+      m = /\+(\d+) bonus to attack and damage rolls made with (?:this|it)\b/i.exec(s);
+      if (m) { add(bonusMod('weapon attacks', +m[1])); add(bonusMod('weapon damage', +m[1])); }
+      m = /\+(\d+) bonus to attack rolls made with (?:this|it)\b/i.exec(s);
+      if (m) add(bonusMod('weapon attacks', +m[1]));
+    }
+    m = /your (strength|dexterity|constitution|intelligence|wisdom|charisma) score is (\d+) while you (?:wear|are wearing|hold|are holding)/i.exec(s);
+    if (m) add({ category: 'ability score', target: m[1].toLowerCase(), value: +m[2], dynamic: null, mode: 'set', raw: `${m[1].toLowerCase()} ${m[2]}` });
+  }
+  // "+1 Shield", "Moon Sickle, +2": a bonus in the name of armor or a weapon.
+  const n = /(?:^|\s)\+(\d+)(?=[\s,)]|$)/.exec(name);
+  if (n) {
+    if (['LA', 'MA', 'HA', 'S'].includes(type)) add(bonusMod('ac', +n[1]));
+    else if (weapon && !out.some((o) => o.target === 'weapon attacks')) {
+      add(bonusMod('weapon attacks', +n[1]));
+      add(bonusMod('weapon damage', +n[1]));
+    }
+  }
+  return out;
+}
+
 export function itemView(e: XElement) {
   const type = itemTypeLetters(childText(e, 'type'));
   const detail = childText(e, 'detail');
+  const explicit = modifiersOf(e);
+  const isWeapon = ['M', 'R'].includes(type) && !!(childText(e, 'dmg1') || childText(e, 'damage1H'));
   return {
     name: childText(e, 'name'),
     type,
@@ -743,7 +789,7 @@ export function itemView(e: XElement) {
     range: childText(e, 'range'),
     text: textsOf(e),
     rolls: rollsOf(e),
-    modifiers: modifiersOf(e),
+    modifiers: explicit.length ? explicit : implicitItemModifiers(childText(e, 'name'), type, textsOf(e), isWeapon),
     attunement: /requires attunement/i.test(detail) || /requires attunement/i.test(textsOf(e).slice(0, 200)),
   };
 }
