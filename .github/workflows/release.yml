@@ -209,12 +209,32 @@ jobs:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        # Pasted secrets often carry an invisible space or line ending, so both are trimmed. A keystore
+        # with one key uses that key even if the alias secret does not match it.
         run: |
-          echo "$ANDROID_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          trim() { printf '%s' "$1" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+          STORE="$RUNNER_TEMP/release.jks"
+          printf '%s' "$ANDROID_KEYSTORE" | tr -d ' \r\n' | base64 --decode > "$STORE"
+          PASS=$(trim "$ANDROID_KEY_PASSWORD")
+          ALIAS=$(trim "$ANDROID_KEY_ALIAS")
+          if ! keytool -list -keystore "$STORE" -storepass "$PASS" > "$RUNNER_TEMP/keys.txt" 2>&1; then
+            echo "::error::ANDROID_KEY_PASSWORD does not open the keystore in ANDROID_KEYSTORE."; exit 1
+          fi
+          ALIASES=$(keytool -list -v -keystore "$STORE" -storepass "$PASS" | sed -n 's/^Alias name: //p')
+          if ! printf '%s\n' "$ALIASES" | grep -qxF "$ALIAS"; then
+            if [ "$(printf '%s\n' "$ALIASES" | wc -l)" = 1 ]; then
+              echo "::warning::ANDROID_KEY_ALIAS does not match the key in the keystore; using its only key."
+              ALIAS="$ALIASES"
+            else
+              echo "::error::ANDROID_KEY_ALIAS matches none of the keystore's keys."; exit 1
+            fi
+          fi
+          echo "Signing key fingerprint:"
+          keytool -list -v -keystore "$STORE" -storepass "$PASS" -alias "$ALIAS" | grep -m1 'SHA256:'
           {
-            echo "storeFile=$RUNNER_TEMP/release.jks"
-            echo "keyAlias=$ANDROID_KEY_ALIAS"
-            echo "password=$ANDROID_KEY_PASSWORD"
+            echo "storeFile=$STORE"
+            echo "keyAlias=$ALIAS"
+            echo "password=$PASS"
           } > src-tauri/gen/android/keystore.properties
       - name: Build
         env:
@@ -309,7 +329,7 @@ jobs:
   # check reads.
   publish:
     needs: [desktop, android, ios]
-    if: ${{ always() && (github.ref_type == 'tag' || inputs.release) && needs.desktop.result == 'success' && needs.android.result == 'success' }}
+    if: ${{ always() && (github.ref_type == 'tag' || inputs.release) && contains(fromJSON('["success", "skipped"]'), needs.desktop.result) && needs.android.result == 'success' }}
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
