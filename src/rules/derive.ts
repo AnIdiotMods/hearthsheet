@@ -478,8 +478,10 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
     ac += s;
     acNotes.push(`${shields[0].v.name} +${s}`);
   }
-  const acBonus = bonus('ac');
-  if (acBonus) { ac += acBonus; acNotes.push(`Bonuses ${fmt(acBonus)}`); }
+  // Show each source of an AC bonus ("+2 Studded Leather Armor +2", "Ring of Protection +1").
+  const acSources = new Map<string, number>();
+  for (const m of modifiers) if (m.mode === 'add' && m.category === 'bonus' && m.target === 'ac') acSources.set(m.source ?? 'Bonuses', (acSources.get(m.source ?? 'Bonuses') ?? 0) + valueOf(m));
+  for (const [src, v] of acSources) if (v) { ac += v; acNotes.push(`${src} ${fmt(v)}`); }
   const acAdj = applyAdjustment(ac, adjustmentOf(c.ch, 'ac'));
   ac = acAdj.value;
   acNotes.push(...acAdj.notes);
@@ -574,8 +576,10 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   const styleDueling = has(/fighting style: dueling|^fighting style dueling/);
   const martialArts = !!plainFeature(features, /^martial arts$/);
   const equippedWeapons = items.filter((it) => it.equipped && ['M', 'R'].includes(it.v.type) && it.v.dmg1);
-  // A weapon's own attack/damage modifiers ("+1 longsword") apply to that weapon only.
-  const weaponOwned = (t: string) => sum(equippedWeapons.flatMap((w) => w.v.modifiers.filter((m) => m.category === 'bonus' && m.target === t).map(valueOf)));
+  // A weapon's own attack/damage modifiers ("+1 longsword") apply to that weapon only, and only
+  // when they are active (an item that needs attunement does nothing until it is attuned).
+  const activeMods = (it: (typeof items)[number]) => (it.v.attunement && !it.attuned ? [] : it.v.modifiers);
+  const weaponOwned = (t: string) => sum(equippedWeapons.flatMap((w) => activeMods(w).filter((m) => m.category === 'bonus' && m.target === t).map(valueOf)));
   const general = (t: string) => bonus(t) - weaponOwned(t);
   for (const it of equippedWeapons) {
     const ranged = it.v.type === 'R';
@@ -585,7 +589,7 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
       && (!it.v.properties.includes('M') || /shortsword/i.test(it.v.name));
     const ab: Ability = ranged ? 'dexterity' : (finesse || monkWeapon) && mods.dexterity > mods.strength ? 'dexterity' : 'strength';
     const kind = ranged ? 'ranged' : 'melee';
-    const own = (t: string) => sum(it.v.modifiers.filter((m) => m.category === 'bonus' && m.target === t).map(valueOf));
+    const own = (t: string) => sum(activeMods(it).filter((m) => m.category === 'bonus' && m.target === t).map(valueOf));
     // The item's own modifiers are already in `modifiers` when equipped; keep them from applying to other weapons.
     const globalAtk = general(`${kind} attacks`) + general('weapon attacks');
     const globalDmg = general(`${kind} damage`) + general('weapon damage');
