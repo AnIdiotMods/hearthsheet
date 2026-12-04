@@ -16,6 +16,10 @@ on:
         type: choice
         options: [all, apple, macos, ios, android, others]
         default: all
+      release:
+        description: Publish as a GitHub release, tagged v<version in package.json> (like pushing that tag)
+        type: boolean
+        default: false
       apple_runner:
         description: Mac to build the macOS and iPhone apps on (Intel Macs usually have no queue; Apple-silicon Macs are faster once they start)
         type: choice
@@ -128,8 +132,8 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: 1
           NO_STRIP: true
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: 'Hearthsheet ${{ github.ref_name }}'
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release && 'v__VERSION__' || '' }}
+          releaseName: ${{ github.ref_type == 'tag' && format('Hearthsheet {0}', github.ref_name) || 'Hearthsheet v__VERSION__' }}
           releaseDraft: true
           # The Windows installer the app was installed with (per-user) is also what updates it.
           updaterJsonPreferNsis: true
@@ -300,16 +304,23 @@ jobs:
           name: hearthsheet-ios
           path: src-tauri/gen/apple/build/**/*.ipa
 
-  # After a tag push: attach the phone apps to the release the desktop builds created, then publish it.
-  # Publishing makes it the "latest" release, which the apps' update check reads.
+  # After a tag push (or a run with "release" ticked): attach the phone apps to the release the desktop
+  # builds created, then publish it. Publishing makes it the "latest" release, which the apps' update
+  # check reads.
   publish:
     needs: [desktop, android, ios]
-    if: ${{ always() && github.ref_type == 'tag' && needs.desktop.result == 'success' && needs.android.result == 'success' }}
+    if: ${{ always() && (github.ref_type == 'tag' || inputs.release) && needs.desktop.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: ${{ github.ref_name }}
     steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: package.json, sparse-checkout-cone-mode: false }
+      - name: Release tag
+        run: echo "TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}" >> "$GITHUB_ENV"
+      - name: Release tag from the version
+        if: github.ref_type != 'tag'
+        run: echo "TAG=v$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with: { path: artifacts, pattern: 'hearthsheet-{android,ios}' }
       - name: Attach the Android and iPhone apps
