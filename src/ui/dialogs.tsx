@@ -5,14 +5,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBackHandler } from './back';
 
+interface Choice { label: string; value: string; primary?: boolean }
+
 interface Request {
-  kind: 'confirm' | 'alert';
+  kind: 'confirm' | 'alert' | 'choice';
+  choices?: Choice[];
   message: string;
   title?: string;
   ok?: string;
   cancel?: string;
   danger?: boolean;
-  resolve: (ok: boolean) => void;
+  resolve: (ok: boolean, value?: string) => void;
 }
 
 let enqueue: ((r: Request) => void) | null = null;
@@ -35,6 +38,14 @@ export function tell(message: string, opts: { title?: string } = {}): Promise<vo
   });
 }
 
+/** Ask with several buttons. Resolves the chosen button's value, or null when dismissed (Escape, Back). */
+export function choose(message: string, choices: Choice[], opts: { title?: string } = {}): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (!enqueue) { resolve(null); return; }
+    enqueue({ kind: 'choice', message, choices, ...opts, resolve: (_ok, value) => resolve(value ?? null) });
+  });
+}
+
 /** Renders queued dialogs; mount once at the root of the app. */
 export function DialogHost() {
   const [queue, setQueue] = useState<Request[]>([]);
@@ -45,9 +56,9 @@ export function DialogHost() {
   }, []);
   const current = queue[0];
   useBackHandler(!!current, () => close(current?.kind === 'alert'));
-  const close = (ok: boolean) => {
+  const close = (ok: boolean, value?: string) => {
     if (!current) return;
-    current.resolve(ok);
+    current.resolve(ok, value);
     setQueue((q) => q.slice(1));
   };
   useEffect(() => {
@@ -63,15 +74,19 @@ export function DialogHost() {
   const paragraphs = current.message.split(/\n{2,}/);
   return (
     <div className="modal-backdrop dialog-backdrop">
-      <div className="modal dialog" role="alertdialog" aria-modal="true" aria-label={current.title ?? (current.kind === 'confirm' ? 'Confirm' : 'Message')}>
+      <div className="modal dialog" role="alertdialog" aria-modal="true" aria-label={current.title ?? (current.kind === 'alert' ? 'Message' : 'Confirm')}>
         {current.title && <header><h2>{current.title}</h2></header>}
         <div className="modal-body">
           {paragraphs.map((p, i) => <p key={i} className="dialog-text">{p}</p>)}
         </div>
         <footer className="modal-actions">
           <span className="spacer" />
-          {current.kind === 'confirm' && <button onClick={() => close(false)}>{current.cancel ?? 'Cancel'}</button>}
-          <button ref={okRef} className={current.danger ? 'primary danger-fill' : 'primary'} onClick={() => close(true)}>{current.ok ?? 'OK'}</button>
+          {current.kind === 'choice' ? current.choices!.map((c) => (
+            <button key={c.value} ref={c.primary ? okRef : undefined} className={c.primary ? 'primary' : ''} onClick={() => close(true, c.value)}>{c.label}</button>
+          )) : <>
+            {current.kind === 'confirm' && <button onClick={() => close(false)}>{current.cancel ?? 'Cancel'}</button>}
+            <button ref={okRef} className={current.danger ? 'primary danger-fill' : 'primary'} onClick={() => close(true)}>{current.ok ?? 'OK'}</button>
+          </>}
         </footer>
       </div>
     </div>

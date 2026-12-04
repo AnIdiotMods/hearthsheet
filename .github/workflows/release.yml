@@ -1,5 +1,6 @@
 # Builds Hearthsheet for Windows, macOS, Linux, Android and iOS from the same code.
-# Push a tag such as v0.4.0 to build everything and attach it to a draft GitHub release, or run it
+# Push a tag such as v0.6.0 to build everything and publish it as a GitHub release (the apps' update
+# check reads the newest published release, and desktop apps install it themselves), or run it
 # by hand from the Actions tab (Run workflow), where you can build just some of the apps and pick
 # the kind of Mac to build on. Signing uses repository secrets when they exist
 # (docs/SIGNING.md); without them the builds are produced unsigned.
@@ -100,9 +101,12 @@ jobs:
           S_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           S_SIGN_KEY: ${{ secrets.LINUX_GPG_KEY_ID }}
           S_APPIMAGETOOL_SIGN_PASSPHRASE: ${{ secrets.LINUX_GPG_PASSPHRASE }}
+          S_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          S_TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           for v in AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TENANT_ID APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD \
-                   APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID SIGN_KEY APPIMAGETOOL_SIGN_PASSPHRASE; do
+                   APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID SIGN_KEY APPIMAGETOOL_SIGN_PASSPHRASE \
+                   TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
             val="S_$v"
             if [ -n "${!val}" ]; then
               { echo "$v<<__END__"; echo "${!val}"; echo "__END__"; } >> "$GITHUB_ENV"
@@ -111,6 +115,7 @@ jobs:
           if [ -n "$S_SIGN_KEY" ]; then echo "SIGN=1" >> "$GITHUB_ENV"; fi
       - name: Signing settings
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
           AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
           AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
@@ -126,6 +131,8 @@ jobs:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: 'Hearthsheet ${{ github.ref_name }}'
           releaseDraft: true
+          # The Windows installer the app was installed with (per-user) is also what updates it.
+          updaterJsonPreferNsis: true
           args: --config src-tauri/tauri.signing.json ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         with:
@@ -139,6 +146,7 @@ jobs:
             src-tauri/target/**/release/bundle/**/*.deb
             src-tauri/target/**/release/bundle/**/*.rpm
             src-tauri/target/**/release/bundle/**/*.AppImage
+            src-tauri/target/**/release/bundle/**/*.sig
 
   android:
     needs: test
@@ -291,3 +299,27 @@ jobs:
         with:
           name: hearthsheet-ios
           path: src-tauri/gen/apple/build/**/*.ipa
+
+  # After a tag push: attach the phone apps to the release the desktop builds created, then publish it.
+  # Publishing makes it the "latest" release, which the apps' update check reads.
+  publish:
+    needs: [desktop, android, ios]
+    if: ${{ always() && github.ref_type == 'tag' && needs.desktop.result == 'success' && needs.android.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts, pattern: 'hearthsheet-{android,ios}' }
+      - name: Attach the Android and iPhone apps
+        run: |
+          shopt -s globstar nullglob
+          mkdir -p upload
+          for f in artifacts/**/*-universal-release.apk artifacts/**/*-release.apk; do cp "$f" "upload/Hearthsheet_${TAG#v}_android.apk"; break; done
+          for f in artifacts/**/*-release.aab; do cp "$f" "upload/Hearthsheet_${TAG#v}_android.aab"; break; done
+          for f in artifacts/**/*.ipa; do cp "$f" "upload/Hearthsheet_${TAG#v}_iOS-unsigned.ipa"; break; done
+          ls -l upload
+          if ls upload/* >/dev/null 2>&1; then gh release upload "$TAG" upload/* --clobber -R "$GITHUB_REPOSITORY"; fi
+      - name: Publish the release
+        run: gh release edit "$TAG" --draft=false --latest -R "$GITHUB_REPOSITORY"
