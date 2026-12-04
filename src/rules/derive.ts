@@ -434,8 +434,11 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
 
   // ---- armor class
   const acNotes: string[] = [];
-  const armor = items.filter((i) => i.equipped && ['LA', 'MA', 'HA'].includes(i.v.type)).sort((a, b) => b.v.ac - a.v.ac)[0];
-  const shields = items.filter((i) => i.equipped && i.v.type === 'S');
+  // With more than one ticked as equipped, the best one counts: base AC plus its own magic bonus.
+  const ownAc = (i: (typeof items)[number]) => i.v.ac + (i.v.attunement && !i.attuned ? 0
+    : sum(i.v.modifiers.filter((m) => m.mode === 'add' && m.category === 'bonus' && m.target === 'ac').map((m) => m.value ?? 0)));
+  const armor = items.filter((i) => i.equipped && ['LA', 'MA', 'HA'].includes(i.v.type)).sort((a, b) => ownAc(b) - ownAc(a))[0];
+  const shields = items.filter((i) => i.equipped && i.v.type === 'S').sort((a, b) => ownAc(b) - ownAc(a));
   let ac: number;
   if (armor) {
     const dex = armor.v.type === 'LA' ? mods.dexterity : armor.v.type === 'MA' ? Math.min(2, mods.dexterity) : 0;
@@ -483,7 +486,15 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   }
   // Show each source of an AC bonus ("+2 Studded Leather Armor +2", "Ring of Protection +1").
   const acSources = new Map<string, number>();
-  for (const m of modifiers) if (m.mode === 'add' && m.category === 'bonus' && m.target === 'ac') acSources.set(m.source ?? 'Bonuses', (acSources.get(m.source ?? 'Bonuses') ?? 0) + valueOf(m));
+  // Only the armour that is worn and the shield in hand count (once each); a spare one ticked as
+  // equipped adds nothing.
+  const armorNames = new Set(items.filter((i) => i.equipped && ['LA', 'MA', 'HA', 'S'].includes(i.v.type)).map((i) => i.v.name));
+  const addAc = (src: string, v: number) => acSources.set(src, (acSources.get(src) ?? 0) + v);
+  for (const m of modifiers) if (m.mode === 'add' && m.category === 'bonus' && m.target === 'ac' && !(m.item && armorNames.has(m.source))) addAc(m.source ?? 'Bonuses', valueOf(m));
+  for (const worn of [armor, shields[0]]) {
+    if (!worn || (worn.v.attunement && !worn.attuned)) continue;
+    for (const m of worn.v.modifiers) if (m.mode === 'add' && m.category === 'bonus' && m.target === 'ac') addAc(worn.v.name, valueOf(m));
+  }
   for (const [src, v] of acSources) if (v) { ac += v; acNotes.push(`${src} ${fmt(v)}`); }
   const acAdj = applyAdjustment(ac, adjustmentOf(c.ch, 'ac'));
   ac = acAdj.value;

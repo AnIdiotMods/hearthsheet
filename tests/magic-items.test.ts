@@ -57,6 +57,17 @@ describe('magic item bonuses written only in the name and text', () => {
     expect(deriveSheet(c, emptyAppState()).ac).toBe(20);
   });
 
+  it('a spare armour or shield ticked as equipped adds nothing; the better one counts', () => {
+    const c = fighter();
+    wear(c, 'Studded Leather Armor');
+    wear(c, '+2 Studded Leather Armor');
+    wear(c, '+1 Shield');
+    wear(c, '+1 Shield');
+    const s = deriveSheet(c, emptyAppState());
+    expect(s.ac).toBe(20);
+    expect(s.acNotes.filter((n) => n.startsWith('+1 Shield'))).toEqual(['+1 Shield +2', '+1 Shield +1']);
+  });
+
   it('a +1 weapon adds 1 to its own attack and damage, not to other weapons', () => {
     const c = fighter();
     wear(c, '+1 Longsword');
