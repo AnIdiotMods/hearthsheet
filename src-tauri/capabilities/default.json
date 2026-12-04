@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the app window may do: open and save files the user picks.",
-  "windows": ["main"],
+  "description": "What the app window may do: open and save files the user picks, and open the donation, bug report and download pages in the browser.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:allow-open",
@@ -10,6 +12,20 @@
     "fs:allow-read-file",
     "fs:allow-read-text-file",
     "fs:allow-write-text-file",
-    "fs:allow-write-file"
+    "fs:allow-write-file",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://ko-fi.com/X4X32AR2BY"
+        },
+        {
+          "url": "https://docs.google.com/forms/*"
+        },
+        {
+          "url": "https://github.com/AnIdiotMods/hearthsheet/*"
+        }
+      ]
+    }
   ]
 }

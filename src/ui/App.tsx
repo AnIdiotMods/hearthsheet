@@ -15,13 +15,46 @@ import { CampaignsView } from './campaign/CampaignsView';
 import { RulesView } from './Rules';
 import { CookieButton, CookieDrawing, CookieState } from './Cookie';
 import { Img, addImages, forgetImage } from './images';
-import { DialogHost, ask } from './dialogs';
+import { DialogHost, ask, choose, tell } from './dialogs';
+import {
+  APP_VERSION, BUG_REPORT_URL, DONATE_URL, LaunchState, UpdateInfo, appDetails, checkForUpdate, countLaunch, openExternal,
+} from '../app-info';
+import { isNative } from '../platform';
 import { HOMEBREW_FILE_NAME, HOMEBREW_ID, CreatorKind, emptyHomebrewXml, removeEntry, upsertEntry } from '../model/homebrew';
 import type { XElement } from '../xml/xml';
 
 type View = 'characters' | 'campaigns' | 'compendium' | 'rules' | 'creator' | 'dice' | 'settings';
 /** Sorts after every imported file, so homebrew wins over same-named entries. */
 const HOMEBREW_ORDER = 8.64e15;
+/** Launches are counted once per page load, even if React mounts the app twice in development. */
+let launchCounted = false;
+
+interface UpdateSettings { skip: string }
+
+/** Ask whether to install (desktop) or download (phones) a newer version, and do it. */
+async function offerUpdate(u: UpdateInfo, progress: (msg: string | null) => void, manual: boolean): Promise<void> {
+  const settings = db.loadSetting<UpdateSettings>('updates', { skip: '' });
+  if (!manual && settings.skip === u.version) return;
+  const notes = u.notes.trim() ? `\n\n${u.notes.trim().slice(0, 600)}` : '';
+  const pick = await choose(`Hearthsheet ${u.version} is available. You have ${APP_VERSION}.${u.kind === 'install'
+    ? ' It installs over this version and keeps all your characters, campaigns and compendiums.'
+    : ' Download it and install it over this version; your characters, campaigns and compendiums stay.'}${notes}`, [
+    { label: 'Skip this version', value: 'skip' },
+    { label: 'Later', value: 'later' },
+    { label: u.kind === 'install' ? 'Update now' : 'Download', value: 'go', primary: true },
+  ], { title: 'Update available' });
+  if (pick === 'skip') { db.saveSetting('updates', { skip: u.version }); return; }
+  if (pick !== 'go') return;
+  if (u.kind === 'download') { await openExternal(u.url); return; }
+  try {
+    progress('Downloading the update…');
+    await u.install((done, total) => progress(total ? `Downloading the update… ${Math.round((done / total) * 100)}%` : `Downloading the update… ${(done / 1048576).toFixed(1)} MB`));
+    progress('Restarting…');
+  } catch (e) {
+    progress(null);
+    await tell(`The update could not be installed: ${e}`);
+  }
+}
 
 export function App() {
   const [view, setView] = useState<View>('characters');
@@ -35,6 +68,32 @@ export function App() {
   const setCookie = (c: CookieState) => { setCookieState(c); db.saveSetting('cookie', c); };
   const clickCookie = () => setCookieState((c) => { const n = { ...c, count: c.count + 1 }; db.saveSetting('cookie', n); return n; });
   const [error, setError] = useState<string | null>(null);
+
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  // Every 10th launch: a gentle donation reminder, until the player says not to show it again.
+  // A little later, in the installed app: a quiet check for a newer version.
+  useEffect(() => {
+    if (launchCounted) return;
+    launchCounted = true;
+    const { next, remind } = countLaunch(db.loadSetting<LaunchState>('launches', { opens: 0, neverAskDonate: false }));
+    db.saveSetting('launches', next);
+    if (remind) {
+      void choose('Thank you for using Hearthsheet! It is free and made in spare time. If it helps your games, a small donation keeps it going.', [
+        { label: 'Do not show again', value: 'never' },
+        { label: 'Not now', value: 'later' },
+        { label: 'Donate', value: 'donate', primary: true },
+      ], { title: 'Support Hearthsheet' }).then((v) => {
+        if (v === 'donate') void openExternal(DONATE_URL);
+        if (v === 'never') db.saveSetting('launches', { ...db.loadSetting<LaunchState>('launches', next), neverAskDonate: true });
+      });
+    }
+    if (isNative()) {
+      const t = window.setTimeout(() => {
+        checkForUpdate().then((u) => (u ? offerUpdate(u, setUpdateStatus, false) : undefined)).catch(() => { /* offline: try next launch */ });
+      }, 4000);
+      return () => window.clearTimeout(t);
+    }
+  }, []);
 
   useEffect(() => {
     Promise.all([db.listFiles(), db.listCharacters()])
@@ -228,9 +287,9 @@ export function App() {
           {view === 'creator' && <CreatorView />}
           {view === 'dice' && <DiceView />}
           {view === 'settings' && <SettingsView options={options} setOptions={setOpt} theme={theme} setTheme={setTheme}
-            fonts={fonts} onImportFont={importFont} onRemoveFont={removeFont} cookie={cookie} setCookie={setCookie} />}
+            fonts={fonts} onImportFont={importFont} onRemoveFont={removeFont} cookie={cookie} setCookie={setCookie} onUpdateStatus={setUpdateStatus} />}
         </main>
-        {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+        {(updateStatus ?? toastMsg) && <div className="toast" role="status">{updateStatus ?? toastMsg}</div>}
         <DialogHost />
       </div>
     </AppContext.Provider>
@@ -357,10 +416,26 @@ function AppearanceSettings({ theme, setTheme, fonts, onImportFont, onRemoveFont
   );
 }
 
-function SettingsView({ options, setOptions, theme, setTheme, cookie, setCookie, ...fontProps }: {
+function SettingsView({ options, setOptions, theme, setTheme, cookie, setCookie, onUpdateStatus, ...fontProps }: {
   options: RulesOptions; setOptions: (o: RulesOptions) => void; theme: Theme; setTheme: (t: Theme) => void;
-  cookie: CookieState; setCookie: (c: CookieState) => void;
+  cookie: CookieState; setCookie: (c: CookieState) => void; onUpdateStatus: (msg: string | null) => void;
 } & FontProps) {
+  const { toast } = useApp();
+  const [launches, setLaunches] = useState(() => db.loadSetting<LaunchState>('launches', { opens: 0, neverAskDonate: false }));
+  const [checking, setChecking] = useState<string | null>(null);
+  const checkNow = async () => {
+    setChecking('Checking…');
+    try {
+      const u = await checkForUpdate();
+      setChecking(u ? `Version ${u.version} is available.` : 'You have the newest version.');
+      if (u) await offerUpdate(u, onUpdateStatus, true);
+    } catch (e) {
+      setChecking(`Could not check for updates (${e instanceof Error ? e.message : e}). Check your internet connection.`);
+    }
+  };
+  const copyDetails = async () => {
+    try { await navigator.clipboard.writeText(appDetails()); toast('Copied the app details.'); } catch { toast('Could not copy; select the text and copy it instead.'); }
+  };
   return (
     <div className="settings">
       <h1>Settings</h1>
@@ -394,6 +469,39 @@ function SettingsView({ options, setOptions, theme, setTheme, cookie, setCookie,
               setCookie({ ...cookie, image: img.id });
             }}>Change picture…</button>
             {cookie.image && <button className="small" onClick={() => { void db.deleteImage(cookie.image!); forgetImage(cookie.image!); setCookie({ count: cookie.count }); }}>Back to the cookie</button>}
+          </div>
+        </div>
+      </section>
+      <section className="panel">
+        <h3>Support Hearthsheet</h3>
+        <div className="setting-row">
+          <div><b>Donate</b><div className="muted small">Hearthsheet is free. Donations go to the person who makes it, on Ko-fi.</div></div>
+          <div className="row wrap"><button className="primary" onClick={() => void openExternal(DONATE_URL)}>Donate on Ko-fi</button></div>
+        </div>
+        <div className="setting-row">
+          <div><b>Reminder</b><div className="muted small">A short note every 10 times you open the app.</div></div>
+          <label className="check"><input type="checkbox" checked={!launches.neverAskDonate}
+            onChange={(e) => { const n = { ...db.loadSetting<LaunchState>('launches', launches), neverAskDonate: !e.target.checked }; db.saveSetting('launches', n); setLaunches(n); }} /> Show the donation reminder</label>
+        </div>
+      </section>
+      <section className="panel" id="report-a-bug">
+        <h3>Report a bug</h3>
+        <p>Something not working, or a rule worked out wrong? Tell us on the bug report form. Say what you did, what you expected and what happened instead; a character or compendium file that shows the problem helps a lot.</p>
+        <div className="row wrap">
+          <button className="primary" onClick={() => void openExternal(BUG_REPORT_URL)}>Open the bug report form</button>
+          <button onClick={copyDetails}>Copy app details</button>
+        </div>
+        <p className="muted small">Paste these details into the form:</p>
+        <pre className="app-details">{appDetails()}</pre>
+      </section>
+      <section className="panel">
+        <h3>Updates</h3>
+        <div className="setting-row">
+          <div><b>Version</b><div className="muted small">{isNative() ? 'The app checks for a newer version when it starts.' : 'In a browser you always get the version of the page you opened.'}</div></div>
+          <div className="row wrap">
+            <span>Hearthsheet {APP_VERSION}</span>
+            {isNative() && <button className="small" disabled={checking === 'Checking…'} onClick={checkNow}>Check for updates</button>}
+            {checking && <span className="muted small" aria-live="polite">{checking}</span>}
           </div>
         </div>
       </section>
