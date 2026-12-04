@@ -2,7 +2,24 @@
 
 Ready-to-install builds of [Hearthsheet](https://github.com/AnIdiotMods/hearthsheet). The source code is on the `main` branch.
 
-## 0.5.0 (latest)
+## 0.6.0 (latest)
+
+New in 0.6.0: **updates install themselves** on Windows, macOS and Linux (the app checks when it starts, or from Settings → Updates, installs over itself, restarts and keeps your data; phones show the new version with a download link). A **Subclasses** tab in the compendium, the **spell points** rule (a switch on each character's Spells tab), and magic items whose bonus is only in their name or description now count (**+2 Studded Leather Armor**, +1 Shield, +1 weapons, spellcasting foci, Ring and Cloak of Protection, Gauntlets of Ogre Power and more). Settings has **Donate on Ko-fi** and **Report a bug**. Every download is also on the [release page](https://github.com/AnIdiotMods/hearthsheet/releases/tag/v0.6.0).
+
+| System | Download | Notes |
+| --- | --- | --- |
+| Windows 10/11 | [Hearthsheet_0.6.0_x64-setup.exe](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_x64-setup.exe) | Installs for your user only, over 0.5.0, keeping your data. Later versions install themselves. |
+| Windows (IT / managed installs) | [Hearthsheet_0.6.0_x64_en-US.msi](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_x64_en-US.msi) | For deploying with Group Policy or Intune. |
+| Linux (any) | [Hearthsheet_0.6.0_amd64.AppImage](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_amd64.AppImage) | Make it executable, then run it. Updates itself. |
+| Debian / Ubuntu | [Hearthsheet_0.6.0_amd64.deb](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_amd64.deb) | |
+| Fedora / openSUSE | [Hearthsheet-0.6.0-1.x86_64.rpm](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet-0.6.0-1.x86_64.rpm) | |
+| macOS 11+ (Apple silicon and Intel) | [Hearthsheet_0.6.0_universal.dmg](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_universal.dmg) | Open it and drag Hearthsheet to Applications (replace the old one). Later versions install themselves. The app alone: [Hearthsheet_0.6.0_macOS.app.tar.gz](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_macOS.app.tar.gz). First open: see Installing below. |
+| iPhone / iPad (iOS 15+) | [Hearthsheet_0.6.0_iOS-unsigned.ipa](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_iOS-unsigned.ipa) | Install with a sideloading tool; see Installing below. |
+| Android 7+ | [Hearthsheet_0.6.0_android.apk](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_android.apk) | **One time only:** 0.6.0 is signed with a new, permanent key, so Android will not install it over 0.5.0 or earlier. Export your characters, campaigns and compendiums first, uninstall the old app, install this one and import them again. From now on, new versions install over it. The [.aab](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/Hearthsheet_0.6.0_android.aab) is for the Play Store. |
+
+There is no portable Windows zip this time: a portable copy cannot update itself in place. The Healer class is still in [0.5.0/Healer-5.5e-homebrew.xml](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.5.0/Healer-5.5e-homebrew.xml). Checksums: [SHA256SUMS.txt](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.6.0/SHA256SUMS.txt).
+
+## 0.5.0 (previous)
 
 New in 0.5.0: a **Campaigns** tab for the DM (players and NPCs, an initiative and damage tracker, battle maps with tokens and drawing, notes with pictures, export and import as one file), a **Rules** encyclopedia (beginner's guide, rules by topic, search, notes, import your own rulebooks), and a cookie to click. Also fixes: Cleric domain and similar always-prepared spells, full hit points for Hill Dwarves, spaces in names, file names on Android, and more.
 
@@ -28,9 +45,9 @@ New in 0.5.0: a **Campaigns** tab for the DM (players and NPCs, an initiative an
 
 The macOS and iPhone apps are built on GitHub's Mac machines by the release workflow on the `main` branch (Actions tab).
 
-These builds are not code-signed yet, so Windows SmartScreen ("Windows protected your PC" → More info → Run anyway) warns the first time. Each version folder has a SHA256SUMS.txt.
+These builds are not code-signed by Microsoft or Apple yet, so Windows SmartScreen ("Windows protected your PC" → More info → Run anyway) warns the first time. Each version folder has a SHA256SUMS.txt.
 
-## 0.4.0 (previous)
+## 0.4.0 (older)
 
 | System | Download | Notes |
 | --- | --- | --- |
