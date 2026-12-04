@@ -15,11 +15,15 @@ closes windows and screens.
 
 ## Install
 
-Download the latest builds from the [`builds` branch](https://github.com/AnIdiotMods/hearthsheet/tree/builds).
+Download the latest version from [Releases](https://github.com/AnIdiotMods/hearthsheet/releases/latest)
+(also kept in the [`builds` branch](https://github.com/AnIdiotMods/hearthsheet/tree/builds)). From 0.6.0 the
+desktop apps update themselves: they check for a new version when they start (or from Settings → Updates),
+install it over the old one and restart, keeping all your data. On phones the app tells you about a new
+version and links to it; install it over the old one.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| Windows 10/11 | `Hearthsheet_0.4.0_x64-setup.exe` | Installs for the current user. Uses the Edge WebView2 runtime (built into Windows 11; downloaded if missing). |
+| Windows 10/11 | `Hearthsheet_0.6.0_x64-setup.exe` | Installs for the current user. Uses the Edge WebView2 runtime (built into Windows 11; downloaded if missing). |
 | macOS 11+ | `.dmg` (universal: Apple silicon and Intel) | Built by GitHub Actions on macOS. |
 | Linux | `.AppImage`, `.deb`, `.rpm` | AppImage runs anywhere; `.deb` for Debian/Ubuntu, `.rpm` for Fedora/openSUSE. |
 | Android 7+ | `.apk` (sideload) or `.aab` (Play Store) | Allow installing from your browser or file manager when asked. |
@@ -49,7 +53,16 @@ automatically once they are added as repository secrets).
 Data is stored locally on each device (the app's own storage). Export characters and compendiums to
 back them up or move them between devices; the files are the same on every platform.
 
-## Features (v0.5)
+## Features (v0.6)
+
+- **New in 0.6:** a **Subclasses** tab in the compendium (pick a class, then read any of its subclasses
+  level by level); the **spell points** rule as a per-character switch on the Spells tab (4 points at 1st
+  level up to 133 at 20th; half casters halve their level; spells cost 2–13 points by level; spells of
+  6th level and higher once each per long rest); magic items whose bonus is only in their name or
+  description (**+2 Studded Leather Armor**, +1 Shield, +1 weapons, spellcasting foci, Ring and Cloak of
+  Protection, Gauntlets of Ogre Power and more) now count; in-app updates; **Settings → Support
+  Hearthsheet** (Donate on Ko-fi, with a reminder every 10 launches that you can turn off) and
+  **Settings → Report a bug**.
 
 - **Campaigns (for the DM):** campaigns shown as squares, each with **Players** (import character
   XML or copy from the Characters tab), **NPCs** (full characters or quick name-only ones), kept apart

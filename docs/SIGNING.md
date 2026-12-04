@@ -83,6 +83,22 @@ refuses to install them over the old version.
 Phones show a warning for any app installed outside an app store. Publishing on Google Play (or
 registering as a developer where Google requires it) removes that.
 
+## In-app updates
+
+Desktop apps (Windows, macOS, Linux AppImage) check the newest published release when they start and
+install it themselves. The update files are signed with a key of your own (no certificate authority),
+and the app only installs files signed with it. Its public half is in `src-tauri/tauri.conf.json`
+(`plugins.updater.pubkey`). **Keep the private key and its password safe forever**: without them no
+later version can update the apps already installed.
+
+- Create one: `npx tauri signer generate -w hearthsheet-updater.key`
+- Secrets: `TAURI_SIGNING_PRIVATE_KEY` (the contents of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+- Then put the printed public key in `plugins.updater.pubkey`.
+
+Without the secrets the release builds still work, but contain no update files, so installed apps
+do not see them as an update. Phones cannot replace themselves; the app shows the new version with a
+link to download it, and Android installs it over the old one when both are signed with the same key.
+
 ## Linux
 
 Linux has no system-wide signing warning. Optionally, sign the AppImage with GPG: add
