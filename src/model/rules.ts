@@ -122,8 +122,13 @@ export function textToMarkdown(text: string): string {
  */
 export async function pdfToMarkdown(data: Uint8Array): Promise<string> {
   const pdfjs = await import('pdfjs-dist');
-  const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
-  pdfjs.GlobalWorkerOptions.workerSrc = worker;
+  if (typeof __SINGLE_FILE__ !== 'undefined' && __SINGLE_FILE__) {
+    // A page opened from disk may not start workers, so the single-file build runs pdf.js's worker
+    // code on the page itself (pdf.js uses `globalThis.pdfjsWorker` when it is there).
+    (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker ??= await import('pdfjs-dist/build/pdf.worker.min.mjs');
+  } else {
+    pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+  }
   const task = pdfjs.getDocument({ data: data.slice() });
   const doc = await task.promise;
   const pages: string[] = [];

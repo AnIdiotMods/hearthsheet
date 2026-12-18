@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:html": "tsc --noEmit && vite build --mode single && node scripts/name-single-file.mjs",
     "test": "vitest run",
     "tauri": "tauri",
     "app:dev": "tauri dev",
@@ -26,7 +27,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5",
+    "vite": "^8.3.8",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.0.5"
   },
   "dependencies": {
