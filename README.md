@@ -32,8 +32,8 @@ version and links to it; install it over the old one.
 
 ### The single HTML file
 
-`Hearthsheet_<version>.html` is the whole app in one file. Open it in Chrome, Edge, Firefox or Safari
-(double-click, or drag it into a browser window); it needs no internet connection and sends nothing
+`Hearthsheet_<version>.html` is the whole app in one file. Open it in Chrome or Edge (double-click,
+or drag it into a browser window; Firefox and Safari are not tested yet); it needs no internet connection and sends nothing
 anywhere. Everything works as in the apps: importing compendium XML files and the Compendium tab,
 characters, campaigns, PDF and Markdown rulebooks, exporting and importing files.
 
