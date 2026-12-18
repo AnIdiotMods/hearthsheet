@@ -17,9 +17,9 @@ import { CookieButton, CookieDrawing, CookieState } from './Cookie';
 import { Img, addImages, forgetImage } from './images';
 import { DialogHost, ask, choose, tell } from './dialogs';
 import {
-  APP_VERSION, BUG_REPORT_URL, DONATE_URL, LaunchState, UpdateInfo, appDetails, checkForUpdate, countLaunch, openExternal,
+  APP_VERSION, BUG_REPORT_URL, CAN_CHECK_UPDATES, DONATE_URL, IS_SINGLE_FILE, LaunchState, UpdateInfo, appDetails, checkForUpdate,
+  countLaunch, openExternal,
 } from '../app-info';
-import { isNative } from '../platform';
 import { HOMEBREW_FILE_NAME, HOMEBREW_ID, CreatorKind, emptyHomebrewXml, removeEntry, upsertEntry } from '../model/homebrew';
 import type { XElement } from '../xml/xml';
 
@@ -38,6 +38,7 @@ async function offerUpdate(u: UpdateInfo, progress: (msg: string | null) => void
   const notes = u.notes.trim() ? `\n\n${u.notes.trim().slice(0, 600)}` : '';
   const pick = await choose(`Hearthsheet ${u.version} is available. You have ${APP_VERSION}.${u.kind === 'install'
     ? ' It installs over this version and keeps all your characters, campaigns and compendiums.'
+    : IS_SINGLE_FILE ? ' Download the new HTML file and open it in this same browser; your characters, campaigns and compendiums stay in the browser.'
     : ' Download it and install it over this version; your characters, campaigns and compendiums stay.'}${notes}`, [
     { label: 'Skip this version', value: 'skip' },
     { label: 'Later', value: 'later' },
@@ -87,7 +88,7 @@ export function App() {
         if (v === 'never') db.saveSetting('launches', { ...db.loadSetting<LaunchState>('launches', next), neverAskDonate: true });
       });
     }
-    if (isNative()) {
+    if (CAN_CHECK_UPDATES()) {
       const t = window.setTimeout(() => {
         checkForUpdate().then((u) => (u ? offerUpdate(u, setUpdateStatus, false) : undefined)).catch(() => { /* offline: try next launch */ });
       }, 4000);
@@ -497,10 +498,10 @@ function SettingsView({ options, setOptions, theme, setTheme, cookie, setCookie,
       <section className="panel">
         <h3>Updates</h3>
         <div className="setting-row">
-          <div><b>Version</b><div className="muted small">{isNative() ? 'The app checks for a newer version when it starts.' : 'In a browser you always get the version of the page you opened.'}</div></div>
+          <div><b>Version</b><div className="muted small">{CAN_CHECK_UPDATES() ? 'Hearthsheet checks for a newer version when it starts.' : 'In a browser you always get the version of the page you opened.'}</div></div>
           <div className="row wrap">
-            <span>Hearthsheet {APP_VERSION}</span>
-            {isNative() && <button className="small" disabled={checking === 'Checking…'} onClick={checkNow}>Check for updates</button>}
+            <span>Hearthsheet {APP_VERSION}{IS_SINGLE_FILE ? ' (single HTML file)' : ''}</span>
+            {CAN_CHECK_UPDATES() && <button className="small" disabled={checking === 'Checking…'} onClick={checkNow}>Check for updates</button>}
             {checking && <span className="muted small" aria-live="polite">{checking}</span>}
           </div>
         </div>
@@ -509,7 +510,9 @@ function SettingsView({ options, setOptions, theme, setTheme, cookie, setCookie,
         <h3>About</h3>
         <p>Hearthsheet is an independent, open-source 5e character manager. It reads and writes the community compendium XML format, so you can use compendium files you already own. It is not affiliated with or endorsed by any other app or publisher.</p>
         <p>The app comes with no game content. The optional sample compendium includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC, available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.</p>
-        <p className="muted small">Your data is stored only on this computer. Export characters and compendiums to back them up.</p>
+        <p className="muted small">{IS_SINGLE_FILE
+          ? 'Your data is kept by this browser, not inside the HTML file: open the file in the same browser to see it again. Moving or renaming the file can start it empty in some browsers, and clearing the browser\'s site data deletes it, so export characters, campaigns and compendiums to back them up.'
+          : 'Your data is stored only on this computer. Export characters and compendiums to back them up.'}</p>
       </section>
     </div>
   );

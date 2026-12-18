@@ -39,6 +39,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Build the single HTML file
+        run: npm run build:html
+      - uses: actions/upload-artifact@v4
+        with: { name: hearthsheet-html, path: 'dist-single/*.html', if-no-files-found: error }
 
   desktop:
     needs: test
@@ -342,14 +346,15 @@ jobs:
         if: github.ref_type != 'tag'
         run: echo "TAG=v$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
-        with: { path: artifacts, pattern: 'hearthsheet-{android,ios}' }
-      - name: Attach the Android and iPhone apps
+        with: { path: artifacts, pattern: 'hearthsheet-{android,ios,html}' }
+      - name: Attach the Android and iPhone apps and the HTML file
         run: |
           shopt -s globstar nullglob
           mkdir -p upload
           for f in artifacts/**/*-universal-release.apk artifacts/**/*-release.apk; do cp "$f" "upload/Hearthsheet_${TAG#v}_android.apk"; break; done
           for f in artifacts/**/*-release.aab; do cp "$f" "upload/Hearthsheet_${TAG#v}_android.aab"; break; done
           for f in artifacts/**/*.ipa; do cp "$f" "upload/Hearthsheet_${TAG#v}_iOS-unsigned.ipa"; break; done
+          for f in artifacts/**/Hearthsheet_*.html; do cp "$f" "upload/Hearthsheet_${TAG#v}.html"; break; done
           ls -l upload
           if ls upload/* >/dev/null 2>&1; then gh release upload "$TAG" upload/* --clobber -R "$GITHUB_REPOSITORY"; fi
       - name: Publish the release

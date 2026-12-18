@@ -4,6 +4,10 @@
 import { isMobile, isNative, platformName } from './platform';
 
 export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
+/** The single-file HTML version, opened from disk in a browser. */
+export const IS_SINGLE_FILE: boolean = typeof __SINGLE_FILE__ !== 'undefined' && __SINGLE_FILE__;
+/** Where this copy can look for a newer version: the installed apps, and the single HTML file. */
+export const CAN_CHECK_UPDATES = () => isNative() || IS_SINGLE_FILE;
 export const DONATE_URL = 'https://ko-fi.com/X4X32AR2BY';
 export const BUG_REPORT_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdHCWfu0VURt5xYL1c80Op90yDAPoyCkdluUi7bWkp0SzJi0A/viewform?usp=publish-editor';
 export const RELEASES_URL = 'https://github.com/AnIdiotMods/hearthsheet/releases/latest';
@@ -23,7 +27,7 @@ export async function openExternal(url: string): Promise<void> {
 
 /** Version, platform and browser engine, for bug reports. */
 export function appDetails(): string {
-  return [`Hearthsheet ${APP_VERSION}`, `Platform: ${platformName()}${isNative() ? ' app' : ' (browser)'}`,
+  return [`Hearthsheet ${APP_VERSION}`, `Platform: ${platformName()}${isNative() ? ' app' : IS_SINGLE_FILE ? ' (single HTML file)' : ' (browser)'}`,
     `Engine: ${typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent}`].join('\n');
 }
 
@@ -76,12 +80,12 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
       },
     };
   }
-  // Android and iOS cannot replace themselves; point to the newest release instead.
+  // Android, iOS and the single HTML file cannot replace themselves; point to the newest release instead.
   const res = await fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
   const rel = await res.json() as { tag_name: string; body?: string; html_url: string; assets?: { name: string; browser_download_url: string }[] };
   if (compareVersions(rel.tag_name, APP_VERSION) <= 0) return null;
-  const want = platformName() === 'Android' ? /\.apk$/i : platformName() === 'iOS' ? /\.ipa$/i : null;
+  const want = IS_SINGLE_FILE ? /\.html$/i : platformName() === 'Android' ? /\.apk$/i : platformName() === 'iOS' ? /\.ipa$/i : null;
   const asset = want ? rel.assets?.find((a) => want.test(a.name)) : undefined;
   return { kind: 'download', version: rel.tag_name.replace(/^v/i, ''), notes: rel.body ?? '', url: asset?.browser_download_url ?? rel.html_url };
 }

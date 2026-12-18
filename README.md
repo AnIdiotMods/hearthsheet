@@ -28,6 +28,26 @@ version and links to it; install it over the old one.
 | Linux | `.AppImage`, `.deb`, `.rpm` | AppImage runs anywhere; `.deb` for Debian/Ubuntu, `.rpm` for Fedora/openSUSE. |
 | Android 7+ | `.apk` (sideload) or `.aab` (Play Store) | Allow installing from your browser or file manager when asked. |
 | iOS / iPadOS 15+ | TestFlight / App Store | Needs an Apple Developer account; built by GitHub Actions. |
+| Any browser | `Hearthsheet_0.6.0.html` | The whole app in one file, with no install. See [The single HTML file](#the-single-html-file). |
+
+### The single HTML file
+
+`Hearthsheet_<version>.html` is the whole app in one file. Open it in Chrome, Edge, Firefox or Safari
+(double-click, or drag it into a browser window); it needs no internet connection and sends nothing
+anywhere. Everything works as in the apps: importing compendium XML files and the Compendium tab,
+characters, campaigns, PDF and Markdown rulebooks, exporting and importing files.
+
+Your data is kept by the browser, not inside the HTML file, so:
+
+- Keep the file in one place and always open it in the same browser. Browsers keep the data of a
+  page opened from disk by the file's location, so a copy in another folder, a renamed file or a
+  different browser starts empty.
+- Clearing the browser's site data or history can delete it.
+- To move your data (to a new version of the file, another browser or another computer), export
+  your characters and compendium files first and import them there.
+
+To update, open Settings → Updates → Check for updates; it links to the new file. Save it over the
+old one (same name and folder) to keep your data, or import your exports into it.
 
 Unsigned builds trigger "unknown publisher" warnings. See [docs/SIGNING.md](docs/SIGNING.md) for
 how to sign releases (it needs credentials only you can obtain; the release workflow uses them
@@ -42,6 +62,7 @@ automatically once they are added as repository secrets).
 - `npm run app:build`: installers for the system you are on (`src-tauri/target/release/bundle/`).
 - `npm run app:build:windows-from-linux`: the Windows installer from Linux (needs `cargo-xwin`, `nsis`, `lld`, `llvm`).
 - `npm run android:build`, `npm run ios:build` (iOS on macOS only).
+- `npm run build:html`: the single HTML file (`dist-single/Hearthsheet_<version>.html`).
 - `npm test`: unit tests (plus `tests/local/` when the local test files are present).
 - **All platforms at once:** push a tag such as `v0.4.0`; `.github/workflows/release.yml` builds
   Windows, macOS, Linux, Android and iOS and attaches them to a draft release.
