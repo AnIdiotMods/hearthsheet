@@ -1,4 +1,5 @@
 b6c6e89cb4f2bbb6017d73ca577ff5bb7bde1f7302410c5aae00e006d4892c3b  Hearthsheet-0.6.0-1.x86_64.rpm
+c6f0d5dc26e1952ac17b09382b38a5d73f3c44a85b30ae6a66c7a722b6732b1b  Hearthsheet_0.6.0.html
 d483046d7662cce4497f9a0d83e93beed024218c5f47b05bd319345420f41997  Hearthsheet_0.6.0_amd64.AppImage
 a411571b335864d6a8b71a401bc98f845f32b8425bd93d08db4def7da723cd0f  Hearthsheet_0.6.0_amd64.deb
 a6336b79ff05f7ff2e3e72e3cdd10fd043efad967394a0c2ba6c8b0a2a122daf  Hearthsheet_0.6.0_android.aab
