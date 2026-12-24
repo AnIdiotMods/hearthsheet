@@ -1,11 +1,8 @@
 /**
  * Spell points: an optional rule that replaces spell slots with a pool of points.
- * Points by spellcaster level, and the highest spell level that can be cast.
+ * Points by spellcaster level. Any spell level can be cast while enough points remain.
  */
-const TABLE: [points: number, maxLevel: number][] = [
-  [4, 1], [6, 1], [14, 2], [17, 2], [27, 3], [32, 3], [38, 4], [44, 4], [57, 5], [64, 5],
-  [73, 6], [73, 6], [83, 7], [83, 7], [94, 8], [94, 8], [107, 9], [114, 9], [123, 9], [133, 9],
-];
+const TABLE = [4, 6, 14, 17, 27, 32, 38, 44, 57, 64, 73, 73, 83, 83, 94, 94, 107, 114, 123, 133];
 
 /** Points it costs to cast a spell of each level (index 1–9). */
 export const SPELL_POINT_COST = [0, 2, 3, 5, 6, 7, 9, 10, 11, 13];
@@ -20,13 +17,11 @@ export interface SpellPoints {
   /** spellcaster level used for the table */
   level: number;
   max: number;
-  maxLevel: number;
 }
 
 export function spellPointsFor(level: number): SpellPoints | null {
   if (level < 1) return null;
-  const [max, maxLevel] = TABLE[Math.min(20, level) - 1];
-  return { level, max, maxLevel };
+  return { level, max: TABLE[Math.min(20, level) - 1] };
 }
 
 /**
@@ -46,7 +41,6 @@ export type SpendResult = { ok: true } | { ok: false; reason: string };
 /** Can a spell of `level` be cast with points right now? */
 export function canSpend(sp: SpellPoints, used: number, highUsed: number[], level: number, limitHigh = false): SpendResult {
   if (level < 1 || level > 9) return { ok: false, reason: 'Cantrips cost no points.' };
-  if (level > sp.maxLevel) return { ok: false, reason: `With spell points you can cast spells up to ${ordinalOf(sp.maxLevel)} level.` };
   if (limitHigh && level >= ONCE_PER_REST_LEVEL && highUsed.includes(level)) {
     return { ok: false, reason: `You have already cast a ${ordinalOf(level)}-level spell with points since your last long rest.` };
   }

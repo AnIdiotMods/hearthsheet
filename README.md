@@ -88,7 +88,8 @@ back them up or move them between devices; the files are the same on every platf
   - **Resources read from feature text:** "once … until you finish a long rest", "a number of times equal
     to your Charisma modifier" and so on now appear under Resources.
   - **Ability scores up to 100** when typed in.
-  - **Spell points:** the once-per-rest limit for 6th level and higher is now an option, off by default.
+  - **Spell points:** no highest spell level any more: points can cast a spell of any level while
+    enough remain. The once-per-rest limit for 6th level and higher is now an option, off by default.
   - **Creator:**
     - Classes: saving throws and skills to pick from, armor and weapon ticks, names with spaces.
     - Per feature: uses per rest (a number or a formula), a list of options to choose from that can be

@@ -23,9 +23,8 @@ const make = (cls: typeof wizard, level: number) => {
 
 describe('spell points (optional rule)', () => {
   it('uses the points table by spellcaster level', () => {
-    const rows = [1, 2, 3, 5, 9, 11, 12, 13, 15, 17, 18, 19, 20].map((l) => [l, spellPointsFor(l)!.max, spellPointsFor(l)!.maxLevel]);
-    expect(rows).toEqual([[1, 4, 1], [2, 6, 1], [3, 14, 2], [5, 27, 3], [9, 57, 5], [11, 73, 6], [12, 73, 6], [13, 83, 7], [15, 94, 8],
-      [17, 107, 9], [18, 114, 9], [19, 123, 9], [20, 133, 9]]);
+    const rows = Array.from({ length: 20 }, (_, i) => spellPointsFor(i + 1)!.max);
+    expect(rows).toEqual([4, 6, 14, 17, 27, 32, 38, 44, 57, 64, 73, 73, 83, 83, 94, 94, 107, 114, 123, 133]);
     expect(spellPointsFor(0)).toBeNull();
     expect(SPELL_POINT_COST.slice(1)).toEqual([2, 3, 5, 6, 7, 9, 10, 11, 13]);
   });
@@ -36,20 +35,23 @@ describe('spell points (optional rule)', () => {
     expect(spellPointLevel([{ kind: 'full', level: 3 }, { kind: 'half', level: 4 }], 5)).toBe(5);
   });
 
-  it('a level 5 wizard has 27 points up to 3rd level; a level 5 paladin uses level 3 (14 points, 2nd level)', () => {
+  it('a level 5 wizard has 27 points; a level 5 paladin uses level 3 (14 points)', () => {
     const w = deriveSheet(make(wizard, 5), emptyAppState()).spellPoints!;
-    expect([w.level, w.max, w.maxLevel, w.on]).toEqual([5, 27, 3, false]);
+    expect([w.level, w.max, w.on]).toEqual([5, 27, false]);
     const p = deriveSheet(make(paladin, 5), emptyAppState()).spellPoints!;
-    expect([p.level, p.max, p.maxLevel]).toEqual([3, 14, 2]);
+    expect([p.level, p.max]).toEqual([3, 14]);
   });
 
-  it('spends points, stops at the pool and the highest level, and allows one spell of 6th level or higher each per rest', () => {
-    const sp = spellPointsFor(11)!; // 73 points, up to 6th
+  it('spends points on any spell level while they last, with the optional once-per-rest limit', () => {
+    const sp = spellPointsFor(11)!; // 73 points
     expect(canSpend(sp, 0, [], 6)).toEqual({ ok: true });
     // Without the optional limit, a 6th-level spell can be cast again while points remain.
     expect(canSpend(sp, 0, [6], 6)).toEqual({ ok: true });
     expect(canSpend(sp, 0, [6], 6, true).ok).toBe(false);
-    expect(canSpend(sp, 0, [], 7).ok).toBe(false);
+    // No highest level: a 9th-level spell is fine while 13 points remain, even at a low level.
+    expect(canSpend(sp, 0, [], 9)).toEqual({ ok: true });
+    expect(canSpend(spellPointsFor(5)!, 0, [], 7)).toEqual({ ok: true });
+    expect(canSpend(spellPointsFor(1)!, 0, [], 3).ok).toBe(false); // 5 points needed, 4 in the pool
     expect(canSpend(sp, 72, [], 1).ok).toBe(false);
     expect(canSpend(sp, 71, [], 1)).toEqual({ ok: true });
   });

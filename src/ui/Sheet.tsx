@@ -377,10 +377,10 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
   }));
   const maxSlot = sheet.slots.reduce((m, v, i) => (v > 0 ? i : m), 0);
   const modeOf = (ce: XElement) => sheet.spellcasting.find((sc) => sc.el === ce)?.limit.mode ?? 'prepared';
-  /** Highest spell level a class can cast: its own slots, pact slots, or Mystic Arcanum. */
+  /** Highest spell level a class can cast: its own slots, pact slots, or Mystic Arcanum. Spell points have no highest level. */
   const castableOf = (ce: XElement) => {
     const sc = sheet.spellcasting.find((x) => x.el === ce);
-    if (!sc) return 9;
+    if (!sc || (sheet.spellPoints?.on && sc.kind !== 'pact')) return 9;
     const own = sc.kind === 'pact' ? sheet.pact?.level ?? 0 : sc.slots.reduce((m, v, i) => (i > 0 && v > 0 ? i : m), 0);
     const arcanum = sheet.counters.filter((ct) => /mystic arcanum \((\d)/i.test(ct.name)).map((ct) => +/\((\d)/.exec(ct.name)![1]);
     return Math.max(own, ...arcanum);
@@ -457,10 +457,10 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
               <NumberInput className="points" value={sp.max - sp.used} min={0} max={sp.max} ariaLabel="Spell points remaining"
                 onChange={(n) => mutate((_, a) => { a.spellPoints = { on: true, high: [], ...a.spellPoints, used: sp.max - Math.max(0, Math.min(sp.max, n)) }; })} />
               <span className="muted">/ {sp.max}</span>
-              <span className="muted small">up to {ordinal(sp.maxLevel)} level · restored on a long rest</span>
+              <span className="muted small">restored on a long rest</span>
             </span>
             <span className="row wrap">
-              {Array.from({ length: sp.maxLevel }, (_, i) => i + 1).map((l) => {
+              {Array.from({ length: 9 }, (_, i) => i + 1).map((l) => {
                 const ok = canSpend(sp, sp.used, sp.highUsed, l, sp.limitHigh);
                 const usedHigh = sp.limitHigh && l >= ONCE_PER_REST_LEVEL && sp.highUsed.includes(l);
                 return (
@@ -471,12 +471,10 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
                 );
               })}
             </span>
-            {sp.maxLevel >= ONCE_PER_REST_LEVEL && (
-              <label className="check small" title="An optional rule from the Dungeon Master's Guide. Off: cast high-level spells as often as your points allow.">
-                <input type="checkbox" checked={sp.limitHigh} onChange={(e) => mutate((_, a) => { a.spellPoints = { on: true, used: 0, high: [], ...a.spellPoints, limitHigh: e.target.checked }; })} />
-                Limit spells of {ordinal(ONCE_PER_REST_LEVEL)} level and higher to one of each level per long rest
-              </label>
-            )}
+            <label className="check small" title="An optional rule from the Dungeon Master's Guide. Off: cast high-level spells as often as your points allow.">
+              <input type="checkbox" checked={sp.limitHigh} onChange={(e) => mutate((_, a) => { a.spellPoints = { on: true, used: 0, high: [], ...a.spellPoints, limitHigh: e.target.checked }; })} />
+              Limit spells of {ordinal(ONCE_PER_REST_LEVEL)} level and higher to one of each level per long rest
+            </label>
           </div>
         )}
         {((maxSlot > 0 && !pointsOn) || sheet.pact) && (
