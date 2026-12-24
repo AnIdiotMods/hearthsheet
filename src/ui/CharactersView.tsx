@@ -16,6 +16,7 @@ import { Field, Modal, NumberInput, TextToggle, TooHighTag, confirmOverLimit, us
 import { ask } from './dialogs';
 import { RulesOptions, deriveSheet, mod } from '../rules/derive';
 import { isMobile } from '../platform';
+import { EntryDetail } from './CompendiumView';
 
 interface Props {
   records: CharacterRecord[];
@@ -78,7 +79,7 @@ export function summarize(r: CharacterRecord, options: RulesOptions) {
 type Method = 'standard' | 'pointbuy' | 'roll' | 'manual';
 
 /** Racial ability choices the file does not encode (Variant Human, Half-Elf, Custom Lineage), from the name or trait text. */
-function raceAbilityChoice(name: string, traits: { name: string; text: string }[], fixed: Partial<Record<Ability, number>>): { plusOne: number; plusTwo: number; exclude: Ability[] } | null {
+export function raceAbilityChoice(name: string, traits: { name: string; text: string }[], fixed: Partial<Record<Ability, number>>): { plusOne: number; plusTwo: number; exclude: Ability[] } | null {
   const text = traits.map((t) => t.text).join('\n');
   const n = name.toLowerCase();
   if (/two (different |other )?ability scores of your choice (each )?increase by 1|increase (two|2) (different )?ability scores of your choice by 1/i.test(text)) {
@@ -110,6 +111,7 @@ export function NewCharacter({ onClose, onCreate }: { onClose: () => void; onCre
   const [raceCantrip, setRaceCantrip] = useState('');
   const [extras, setExtras] = useState<ExtraValues>(emptyExtras());
   const [gold, setGold] = useState(false);
+  const [tab, setTab] = useState<'build' | 'race' | 'class' | 'background'>('build');
 
   const raceEl = lookup(lib, 'race', race)?.el;
   const classEl = lookup(lib, 'class', cls)?.el;
@@ -197,6 +199,19 @@ export function NewCharacter({ onClose, onCreate }: { onClose: () => void; onCre
 
   return (
     <Modal title="New character" onClose={onClose} wide>
+      {/* Read the race, class and background here instead of going back to the Compendium tab. */}
+      <nav className="tabs small-tabs creator-tabs">
+        {(['build', 'race', 'class', 'background'] as const).map((t) => (
+          <button key={t} className={tab === t ? 'active' : ''} disabled={t !== 'build' && !{ race: raceEl, class: classEl, background: bgEl }[t]} onClick={() => setTab(t)}>
+            {t === 'build' ? 'Choices' : t === 'race' ? `Race${race ? `: ${race}` : ''}` : t === 'class' ? `Class${cls ? `: ${cls}` : ''}` : `Background${bg ? `: ${bg}` : ''}`}
+          </button>
+        ))}
+      </nav>
+      {tab !== 'build' && (() => {
+        const shown = tab === 'race' ? lookup(lib, 'race', race) : tab === 'class' ? lookup(lib, 'class', cls) : lookup(lib, 'background', bg);
+        return shown ? <div className="detail-pane creator-description"><EntryDetail entry={shown} /></div> : <p className="muted">Nothing chosen.</p>;
+      })()}
+      <div hidden={tab !== 'build'}>
       <div className="grid2">
         {/* On phones the keyboard would cover the race and class pickers, so it opens only when the name is tapped. */}
         <Field label="Name"><input autoFocus={!isMobile()} value={name} onChange={(e) => setName(e.target.value)} /></Field>
@@ -350,6 +365,7 @@ export function NewCharacter({ onClose, onCreate }: { onClose: () => void; onCre
           {' '}Roll starting gold ({cv!.wealth.replace(/x/i, '×')} gp) instead of taking starting equipment
         </label>
       )}
+      </div>
       <footer className="modal-actions">
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={!valid} onClick={create}>Create</button>

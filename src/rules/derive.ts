@@ -9,6 +9,8 @@ import {
   grantedSpellsOf, isOptionalRule, isSkill, itemView, proficiencyNames, raceView, stripLevelPrefix, traitsOf, usesOf,
 } from '../model/compendium';
 import { sumExpression } from '../model/creature';
+import { attackDef } from '../model/attacks';
+import { findReplacements, usesFromText } from './replacements';
 import {
   AppState, Character, chosenSubclasses, classFeats, classHitDie, classLevel, classSlots,
   classSpellAbility, containerCarried, hasEmbeddedProgression, hdCurrent, isAttuned, isEquipped, itemQuantity,
@@ -57,6 +59,8 @@ export interface Spellcasting {
 
 export interface Attack {
   name: string; bonus: number; damage: string; versatile?: string; damageType: string; range: string; notes: string;
+  /** Set for attacks the player made (custom attacks). */
+  custom?: XElement;
 }
 
 export interface SkillResult {
@@ -115,7 +119,8 @@ export interface Sheet {
   spellPoints: (SpellPoints & { on: boolean; used: number; highUsed: number[]; limitHigh: boolean }) | null;
   attacks: Attack[];
   features: ActiveFeature[];
-  counters: (Counter & { source: string; builtin?: boolean; unlimited?: boolean })[];
+  /** `fromText`: worked out from the feature's description (no data said so). */
+  counters: (Counter & { source: string; builtin?: boolean; unlimited?: boolean; fromText?: boolean })[];
   proficiencies: { armor: string[]; weapons: string[]; tools: string[]; other: string[] };
   skillProficiencies: string[];
   expertise: string[];
@@ -375,12 +380,20 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   // traits and feats give (<uses>, and spells cast without a slot from <grantSpells uses>).
   const formulaValue = (f: string) => Math.max(0, sumExpression(resolveFormula(f, formula)) ?? 0);
   for (const ct of counters) if (ct.formula) ct.value = formulaValue(ct.formula);
-  const haveCounter = (name: string) => counters.some((x) => x.name.toLowerCase() === name.toLowerCase());
+  const haveCounter = (name: string) => counters.some((x) => x.name.toLowerCase() === name.toLowerCase()
+    || x.name.toLowerCase().startsWith(`${name.toLowerCase()} (`) || name.toLowerCase().startsWith(`${x.name.toLowerCase()}:`));
+  // Features the built-in rules already count under another name (Font of Magic → Sorcery Points).
+  const builtinNames = new Set(['spellcasting', 'pact magic', 'font of magic', 'combat superiority', 'ki', 'rage', 'bardic inspiration', 'channel divinity', 'wild shape', 'lay on hands', 'arcane recovery', 'action surge', 'second wind', 'indomitable']);
   for (const { name, el, source } of featureEls) {
     const u = usesOf(el);
     const base = stripLevelPrefix(name);
     if (u && !haveCounter(base)) counters.push({ name: base, value: formulaValue(u.value), reset: u.reset, level: 0, subclass: '', source });
     const g = grantedSpellsOf(el);
+    if (!u && !haveCounter(base) && !builtinNames.has(base.toLowerCase())) {
+      // Uses described only in the text ("Once you use this trait, you can't use it again until ...").
+      const t = usesFromText(features.find((f) => f.name === name)?.text ?? '');
+      if (t) counters.push({ name: base, value: Math.max(t.min, formulaValue(t.value)), reset: t.reset, level: 0, subclass: '', source, fromText: true });
+    }
     if (g?.uses) {
       for (const sp of g.spells) {
         if (!haveCounter(sp)) counters.push({ name: sp, value: formulaValue(g.uses), reset: g.reset, level: 0, subclass: '', source: `${source}: ${base}` });
@@ -435,11 +448,15 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
     };
   };
 
+  // Features that say to use one ability in place of another ("use your Intelligence modifier instead of ...").
+  const repl = findReplacements(features);
   // ---- skills (standard, with per-skill settings, then custom)
   const skills: SkillResult[] = SKILLS.map(([name, defaultAbility]) => {
     const setting = skillSetting(c.ch, name);
+    const alt = repl.skill.filter((x) => x.skill === name).sort((x, y) => mods[y.ability] - mods[x.ability])[0];
+    const natural = alt && mods[alt.ability] > mods[defaultAbility] ? alt.ability : defaultAbility;
     const ab = setting?.ability && (isStandardAbility(setting.ability) || customAbilityList.some((x) => x.key === setting.ability))
-      ? setting.ability : defaultAbility;
+      ? setting.ability : natural;
     const sourceLevel: ProfLevel = expertise.has(name) ? 2 : skillProf.has(name) ? 1 : 0;
     const level = setting?.prof ?? sourceLevel;
     const { bonus: b, half } = skillBonus(name, ab, level, setting?.bonus ?? 0);
@@ -494,6 +511,12 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
     // Draconic Resilience: 13 + Dexterity modifier when not wearing armor.
     const dr = plainFeature(features, /^draconic resilience$/);
     if (dr && 13 + mods.dexterity > ac) { ac = 13 + mods.dexterity; acNotes.length = 0; acNotes.push(`${dr.name} 13 ${fmt(mods.dexterity)} Dex`); }
+    // Other "while you aren't wearing armor, your AC equals 10 + ..." features (homebrew included).
+    for (const u of repl.unarmoredAc) {
+      if (!u.shield && shields.length) continue;
+      const v = u.base + sum(u.abilities.map((a) => mods[a]));
+      if (v > ac) { ac = v; acNotes.length = 0; acNotes.push(`${u.source} ${u.base} ${u.abilities.map((a) => `${fmt(mods[a])} ${ABBR[a]}`).join(' ')}`); }
+    }
     // Natural Armor: "<special>Natural Armor: 13+%2</special>" (base + ability modifier).
     const na = features.find((f) => /natural armor/i.test(f.special));
     if (na) {
@@ -551,9 +574,11 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   // Alert: +5 initiative (2014); the 2024 feat adds the proficiency bonus.
   const alert = plainFeature(features.filter((f) => f.source === 'Feat'), /^alert$/);
   const alertBonus = alert ? (/\+\s*5\b|bonus of 5|\b5 to initiative/i.test(alert.text) || !/proficiency bonus/i.test(alert.text) ? 5 : pb) : 0;
-  const initAdj = applyAdjustment(mods.dexterity + bonus('initiative') + (joat ? Math.floor(pb / 2) : 0) + alertBonus, adjustmentOf(c.ch, 'initiative'));
+  const initAdd = repl.initiative.filter((x, i, all) => all.findIndex((y) => y.ability === x.ability) === i);
+  const initAdj = applyAdjustment(mods.dexterity + bonus('initiative') + (joat ? Math.floor(pb / 2) : 0) + alertBonus
+    + sum(initAdd.map((x) => mods[x.ability])), adjustmentOf(c.ch, 'initiative'));
   const initiative = initAdj.value;
-  const initiativeNotes = [`Dexterity ${fmt(mods.dexterity)}`, ...(joat ? [`Jack of All Trades +${Math.floor(pb / 2)}`] : []),
+  const initiativeNotes = [`Dexterity ${fmt(mods.dexterity)}`, ...initAdd.map((x) => `${x.source} ${fmt(mods[x.ability])} ${ABBR[x.ability]}`), ...(joat ? [`Jack of All Trades +${Math.floor(pb / 2)}`] : []),
     ...(alertBonus ? [`Alert +${alertBonus}`] : []), ...(bonus('initiative') ? [`Bonuses ${fmt(bonus('initiative'))}`] : []), ...initAdj.notes];
   // Built-in hit point bonuses: Tough (feat), Dwarven Toughness (race), Draconic Resilience (sorcerer levels).
   const tough = has(/^toughness\||, toughness|^toughness$/) ? null : plainFeature(features.filter((f) => f.source === 'Feat'), /^tough$/);
@@ -634,7 +659,11 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
     const thrown = it.v.properties.includes('T');
     const monkWeapon = martialArts && !ranged && !it.v.properties.includes('2H') && !it.v.properties.includes('H')
       && (!it.v.properties.includes('M') || /shortsword/i.test(it.v.name));
-    const ab: Ability = ranged ? 'dexterity' : (finesse || monkWeapon) && mods.dexterity > mods.strength ? 'dexterity' : 'strength';
+    let ab: Ability = ranged ? 'dexterity' : (finesse || monkWeapon) && mods.dexterity > mods.strength ? 'dexterity' : 'strength';
+    // "Use your Charisma modifier instead of Strength or Dexterity for the attack and damage rolls."
+    const swap = repl.attack.filter((x) => (!x.replaces.length || x.replaces.includes(ab)) && mods[x.ability] > mods[ab])
+      .sort((x, y) => mods[y.ability] - mods[x.ability])[0];
+    if (swap) ab = swap.ability;
     const kind = ranged ? 'ranged' : 'melee';
     const own = (t: string) => sum(activeMods(it).filter((m) => m.category === 'bonus' && m.target === t).map(valueOf));
     // The item's own modifiers are already in `modifiers` when equipped; keep them from applying to other weapons.
@@ -648,7 +677,7 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
     attacks.push({
       name: it.v.name, bonus: atk, damage: d(it.v.dmg1), versatile: it.v.dmg2 ? d(it.v.dmg2) : undefined,
       damageType: it.v.dmgType, range: it.v.range || (thrown ? 'thrown' : ''),
-      notes: it.v.properties.join(', '),
+      notes: [it.v.properties.join(', '), swap ? `${ABBR[swap.ability]} (${swap.source})` : ''].filter(Boolean).join(' · '),
     });
   }
   if (c.unarmed) {
@@ -662,6 +691,18 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
       name: 'Unarmed Strike', bonus: mods[ab] + pb + general('melee attacks') + general('weapon attacks'),
       damage: die ? `1d${die}${dmg ? fmt(dmg) : ''}` : `${Math.max(1, 1 + dmg)}`, damageType: 'bludgeoning', range: '',
       notes: die ? `Martial Arts d${die}` : '',
+    });
+  }
+
+  // Attacks the player made: ability modifier (or the spellcasting one), proficiency, extra bonus.
+  for (const e of c.customAttacks) {
+    const d = attackDef(e);
+    const abMod = d.ability === 'SPELL' ? formula.spellMod : d.ability ? mods[ABILITIES[['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].indexOf(d.ability)]] : 0;
+    const dice = resolveFormula(d.damage || '0', formula);
+    const dmg = d.addMod && abMod ? `${dice}${fmt(abMod)}` : dice;
+    attacks.push({
+      name: d.name || 'Attack', bonus: abMod + (d.proficient ? pb : 0) + d.bonus, damage: dmg.replace(/\+-/g, '-'),
+      damageType: d.damageType, range: d.range, notes: d.notes, custom: e,
     });
   }
 

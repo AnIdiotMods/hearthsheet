@@ -47,7 +47,7 @@ export function FeaturesTab({ c, sheet, app, mutate, rollF }: { c: Character; sh
                   <label className="small">Used <NumberInput className="qty" value={used} min={0} max={ct.value}
                     onChange={(n) => mutate((_, a) => { a.countersUsed = { ...a.countersUsed, [ct.name]: Math.max(0, Math.min(ct.value, n)) }; })} /></label>
                 )}
-                <span className="muted small">{ct.unlimited ? '' : `${ct.value - used}/${ct.value} · `}{/^s/i.test(ct.reset) ? 'short rest' : /^l/i.test(ct.reset) ? 'long rest' : ct.reset}{ct.builtin ? ' · built-in rule' : ''}</span>
+                <span className="muted small">{ct.unlimited ? '' : `${ct.value - used}/${ct.value} · `}{/^s/i.test(ct.reset) ? 'short rest' : /^l/i.test(ct.reset) ? 'long rest' : ct.reset}{ct.builtin ? ' · built-in rule' : ''}{ct.fromText ? ' · from its description' : ''}</span>
               </div>
             );
           })}

@@ -65,7 +65,7 @@ export interface CharacterRecord {
 }
 
 const TOP_ORDER = ['version', 'uid', 'name', 'race', 'class', 'background', 'feat', 'unarmed', 'money', 'slots',
-  'slotsCurrent', 'item', 'container', 'abilities', 'hpMax', 'hpCurrent', 'xp', 'movement', 'adjustments', 'customAbility', 'customSkill', 'skillSetting', 'tracker', 'note', 'companion'];
+  'slotsCurrent', 'item', 'container', 'abilities', 'hpMax', 'hpCurrent', 'xp', 'movement', 'adjustments', 'customAbility', 'customSkill', 'skillSetting', 'tracker', 'customAttack', 'note', 'companion'];
 const CLASS_ORDER = ['id', 'name', 'level', 'hd', 'hdCurrent', 'wealth', 'proficiency', 'numClassSkills', 'armor',
   'weapons', 'tools', 'slots', 'slotsCurrent', 'feat', 'autolevel', 'spellAbility', 'spell'];
 
@@ -180,6 +180,8 @@ export class Character {
   get creatures() { return elements(this.ch, 'companion'); }
   /** Custom trackers (see tracker.ts). */
   get trackers() { return elements(this.ch, 'tracker'); }
+  /** Attacks the player made (see attacks.ts). */
+  get customAttacks() { return elements(this.ch, 'customAttack'); }
 
   get totalLevel() { return this.classes.reduce((s, c) => s + classLevel(c), 0); }
 

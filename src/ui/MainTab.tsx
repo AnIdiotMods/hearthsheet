@@ -8,6 +8,9 @@ import {
 import { CustomAbilityResult, Sheet as SheetData, SkillResult, deriveSheet } from '../rules/derive';
 import { Field, Modal, Mutate, NumberInput, RollChip, confirmOverLimit, signed, useApp } from './common';
 import { TrackersPanel } from './Trackers';
+import { AttackEditor, saveAttack } from './Attacks';
+import { resolveFormula } from '../rules/dice';
+import type { XElement } from '../xml/xml';
 import { ask } from './dialogs';
 
 const CONDITIONS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible',
@@ -35,6 +38,7 @@ export function MainTab({ c, app, sheet: s, mutate }: { c: Character; app: AppSt
   };
   const [abilityEdit, setAbilityEdit] = useState<CustomAbilityResult | 'new' | null>(null);
   const [skillEdit, setSkillEdit] = useState<SkillResult | 'new' | null>(null);
+  const [attackEdit, setAttackEdit] = useState<XElement | 'new' | null>(null);
   const options = abilityOptions(c.ch);
 
   const setSkillAbility = (sk: SkillResult, key: string) => mutate((ch) => {
@@ -126,7 +130,8 @@ export function MainTab({ c, app, sheet: s, mutate }: { c: Character; app: AppSt
             <tbody>
               {s.attacks.map((at, i) => (
                 <tr key={i}>
-                  <td>{at.name}<div className="muted small">{[at.range, at.notes].filter(Boolean).join(' · ')}</div></td>
+                  <td>{at.name}{at.custom && <>{' '}<button className="link small" onClick={() => setAttackEdit(at.custom!)}>edit</button></>}
+                    <div className="muted small">{[at.range, at.notes].filter(Boolean).join(' · ')}</div></td>
                   <td><RollChip expr={`1d20${signed(at.bonus)}`} label={`${at.name} attack`}>{signed(at.bonus)}</RollChip></td>
                   <td>
                     <RollChip expr={at.damage} label={`${at.name} damage`} /> {at.versatile && <>/ <RollChip expr={at.versatile} label={`${at.name} (two-handed)`} /></>}
@@ -136,7 +141,15 @@ export function MainTab({ c, app, sheet: s, mutate }: { c: Character; app: AppSt
               ))}
             </tbody>
           </table>
-          <label className="check small"><input type="checkbox" checked={c.unarmed} onChange={(e) => mutate((ch) => { ch.unarmed = e.target.checked; })} /> Show unarmed strike</label>
+          <div className="row between">
+            <label className="check small"><input type="checkbox" checked={c.unarmed} onChange={(e) => mutate((ch) => { ch.unarmed = e.target.checked; })} /> Show unarmed strike</label>
+            <button className="small" onClick={() => setAttackEdit('new')}>Add attack…</button>
+          </div>
+          {attackEdit && (
+            <AttackEditor attack={attackEdit} preview={(d) => resolveFormula(d, s.formula)} onClose={() => setAttackEdit(null)}
+              onRemove={attackEdit === 'new' ? undefined : () => { const e = attackEdit; mutate((ch) => ch.remove(e)); setAttackEdit(null); }}
+              onSave={(d, e) => { mutate((ch) => saveAttack((x) => ch.insert(x), d, e)); setAttackEdit(null); }} />
+          )}
           <h3>Hit dice</h3>
           {s.hitDice.map((hd) => {
             const ce = s.classes.find((k) => k.name === hd.className)!.el;

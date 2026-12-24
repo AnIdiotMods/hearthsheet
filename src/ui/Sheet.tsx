@@ -1,5 +1,6 @@
 import { useMemo, useReducer, useRef, useState } from 'react';
-import { ABBR, ABILITIES, Ability, ClassFeature, featView, isPlaceholderFeature, itemView, spellClassMatches, spellView } from '../model/compendium';
+import { ABBR, ABILITIES, Ability, ClassFeature, featView, isPlaceholderFeature, itemView, raceView, spellClassMatches, spellView } from '../model/compendium';
+import { raceAbilityChoice } from './CharactersView';
 import {
   AppState, COIN_KINDS, Character, CharacterRecord, CoinKind, emptyAppState, classFeats, classLevel, classSpells, coinKind,
   containerCarried, hdCurrent, isAttuned, isEquipped, isPrepared, itemQuantity, setAttuned,
@@ -45,6 +46,7 @@ export function Sheet({ record, onSave, onBack, onExport }: {
   const [, bump] = useReducer((x: number) => x + 1, 0);
   const [tab, setTab] = useState<Tab>('main');
   const [levelUp, setLevelUp] = useState(false);
+  const [changeOrigin, setChangeOrigin] = useState(false);
   useBackHandler(true, onBack);
   const [speedEdit, setSpeedEdit] = useState(false);
   const [adjust, setAdjust] = useState<AdjustedStat | null>(null);
@@ -124,7 +126,10 @@ export function Sheet({ record, onSave, onBack, onExport }: {
         <div className="title">
           <TextInput className="name-input" value={c.name} onChange={(v) => mutate((ch) => { ch.name = v; })} aria-label="Character name" />
           <TooHighTag items={s.overLimits} />
-          <div className="muted">{[c.race && childText(c.race, 'name'), classesLine, c.background && childText(c.background, 'name')].filter(Boolean).join(' · ')}</div>
+          <div className="muted">
+            {[c.race && childText(c.race, 'name'), classesLine, c.background && childText(c.background, 'name')].filter(Boolean).join(' · ')}
+            {' '}<button className="link small" title="Change the race or background of this character" onClick={() => setChangeOrigin(true)}>change</button>
+          </div>
         </div>
         <div className="row">
           <span className="muted small">XP</span>
@@ -200,6 +205,7 @@ export function Sheet({ record, onSave, onBack, onExport }: {
       )}
 
       {levelUp && <LevelUpModal c={c} onClose={() => setLevelUp(false)} mutate={mutate} />}
+      {changeOrigin && <ChangeOriginModal c={c} onClose={() => setChangeOrigin(false)} mutate={mutate} />}
       {speedEdit && <SpeedEditor c={c} sheet={s} onClose={() => setSpeedEdit(false)} mutate={mutate} />}
       {adjust && <AdjustEditor c={c} sheet={s} stat={adjust} onClose={() => setAdjust(null)} mutate={mutate} />}
     </div>
@@ -980,5 +986,65 @@ function LevelSpellChoices({ cv, level, count, classEl, picked, setPicked }: {
       <h3>New spells <span className={`tag${picked.length > count ? ' too-high' : ''}`}>{picked.length > count ? `${picked.length - count} over` : `choose ${count - picked.length}`}</span></h3>
       {body}
     </>
+  );
+}
+
+/** Change a character's race or background after creation (the old one's traits and bonuses go with it). */
+function ChangeOriginModal({ c, onClose, mutate }: { c: Character; onClose: () => void; mutate: Mutate }) {
+  const { lib, toast } = useApp();
+  const currentRace = c.race ? childText(c.race, 'name') : '';
+  const currentBg = c.background ? childText(c.background, 'name') : '';
+  const [race, setRace] = useState(currentRace);
+  const [bg, setBg] = useState(currentBg);
+  const [bonus, setBonus] = useState<Ability[]>([]);
+  const raceEntry = lib.byKind.race.find((e) => e.name === race);
+  const rv = race !== currentRace && raceEntry ? raceView(raceEntry.el) : null;
+  const choice = rv ? raceAbilityChoice(rv.name, rv.traits, rv.abilityBonuses) : null;
+  const count = choice ? choice.plusOne + choice.plusTwo : 0;
+  const apply = () => {
+    mutate((ch) => {
+      if (race !== currentRace) {
+        ch.setRace(raceEntry?.el ?? null);
+        for (const a of bonus) if (choice) ch.addRaceAbilityBonus(a, choice.plusTwo ? 2 : 1);
+      }
+      if (bg !== currentBg) ch.setBackground(lib.byKind.background.find((e) => e.name === bg)?.el ?? null);
+    });
+    toast('Changed. Check the Main and Features tabs for anything the old choice gave.');
+    onClose();
+  };
+  const raceNames = [...new Set([...(currentRace ? [currentRace] : []), ...lib.byKind.race.map((e) => e.name)])];
+  const bgNames = [...new Set([...(currentBg ? [currentBg] : []), ...lib.byKind.background.map((e) => e.name)])];
+  return (
+    <Modal title="Change race or background" onClose={onClose}>
+      <p className="muted small">The old race or background is replaced, with its traits, proficiencies and ability score increases. Levels, spells, items and notes stay.</p>
+      <div className="grid2">
+        <Field label="Race">
+          <select value={race} onChange={(e) => { setRace(e.target.value); setBonus([]); }}>
+            <option value="">(none)</option>
+            {raceNames.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </Field>
+        <Field label="Background">
+          <select value={bg} onChange={(e) => setBg(e.target.value)}>
+            <option value="">(none)</option>
+            {bgNames.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </Field>
+      </div>
+      {choice && count > 0 && (
+        <div className="field wide"><span>Ability score increases of your choice ({choice.plusTwo ? '+2' : '+1'} each, pick {count})</span>
+          <div className="checks">
+            {ABILITIES.filter((a) => !choice.exclude.includes(a)).map((a) => (
+              <label key={a}><input type="checkbox" checked={bonus.includes(a)} disabled={!bonus.includes(a) && bonus.length >= count}
+                onChange={(e) => setBonus(e.target.checked ? [...bonus, a] : bonus.filter((x) => x !== a))} /> {ABBR[a]}</label>
+            ))}
+          </div>
+        </div>
+      )}
+      <footer className="modal-actions">
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={race === currentRace && bg === currentBg} onClick={apply}>Change</button>
+      </footer>
+    </Modal>
   );
 }
