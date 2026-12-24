@@ -1,6 +1,9 @@
 // Character creation and level-up operations on the character document.
 
-import { Ability, ABILITIES, ClassFeature, classView, isOptionalRule, ownsFeature, stripLevelPrefix, subclassOwner } from '../model/compendium';
+import {
+  Ability, ABILITIES, ClassFeature, Trait, backgroundView, classView, grantedSpellsOf, isOptionalRule, ownsFeature, raceView, stripLevelPrefix,
+  subclassOwner, traitsOf,
+} from '../model/compendium';
 import {
   Character, addClassFeat, chosenSubclasses, classFeatNames, classFeats, classLevel, classSlots, classSlotsCurrent,
   classSpells, emptyAppState, hdCurrent, removeClassFeat, setClassLevel, setClassSkillProficiencies, setClassSlots, setHdCurrent,
@@ -151,6 +154,9 @@ export function applyLevelUp(c: Character, plan: LevelUpPlan, rollDie: (sides: n
   }
   if (plan.feat) c.addFeat(plan.feat);
   grantFeatureSpells(ce, opts);
+  // Spells from race and background traits and feats go with the first class.
+  const first = c.classes[0];
+  if (first) grantFeatureSpells(first, opts, characterTraits(c));
 
   const after = deriveSheet(c, emptyAppState(), opts);
   const con = after.mods.constitution;
@@ -208,13 +214,16 @@ export function featureSpellTable(f: { name: string; text: string }): { level: n
  * Add the always-prepared spells of features such as Oath Spells, Domain Spells or Artillerist Spells
  * up to the class's level, marked with <grantedBy> so they do not count against the prepared limit.
  */
-export function grantFeatureSpells(ce: XElement, opts: RulesOptions = defaultOptions): string[] {
+export function grantFeatureSpells(ce: XElement, opts: RulesOptions = defaultOptions, extra: Trait[] = []): string[] {
   if (!opts.spellLookup) return [];
   const level = classLevel(ce);
   const have = new Set(classSpells(ce).map((s) => childText(s, 'name').toLowerCase()));
   const added: string[] = [];
-  for (const f of classFeats(ce)) {
-    for (const row of featureSpellTable(f)) {
+  for (const f of [...classFeats(ce), ...extra]) {
+    // Spells listed by the creator (<grantSpells>) come with the feature, whatever its text says.
+    const listed = grantedSpellsOf(f.el);
+    const rows = [...featureSpellTable(f), ...(listed ? [{ level: 0, spells: listed.spells }] : [])];
+    for (const row of rows) {
       if (row.level > level) continue;
       for (const sp of row.spells) {
         if (have.has(sp.toLowerCase())) continue;
@@ -264,3 +273,12 @@ export function removeLevel(c: Character, ce: XElement, opts: RulesOptions = def
 
 /** XP thresholds for character levels 1-20. */
 export const XP_TABLE = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
+
+/** Race and background traits and feats of a character (for spells they grant). */
+export function characterTraits(c: Character): Trait[] {
+  return [
+    ...(c.race ? raceView(c.race).traits : []),
+    ...(c.background ? backgroundView(c.background).traits : []),
+    ...traitsOf(c.ch, 'feat'),
+  ];
+}

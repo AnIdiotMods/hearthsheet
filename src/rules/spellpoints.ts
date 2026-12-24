@@ -10,7 +10,10 @@ const TABLE: [points: number, maxLevel: number][] = [
 /** Points it costs to cast a spell of each level (index 1–9). */
 export const SPELL_POINT_COST = [0, 2, 3, 5, 6, 7, 9, 10, 11, 13];
 
-/** Spells of this level and higher can each be cast once per long rest with points. */
+/**
+ * With the optional limit (the Dungeon Master's Guide variant), spells of this level and higher can
+ * each be cast once per long rest with points. Off unless a character turns it on.
+ */
 export const ONCE_PER_REST_LEVEL = 6;
 
 export interface SpellPoints {
@@ -41,10 +44,10 @@ export function spellPointLevel(casters: { kind: string; level: number }[], mult
 export type SpendResult = { ok: true } | { ok: false; reason: string };
 
 /** Can a spell of `level` be cast with points right now? */
-export function canSpend(sp: SpellPoints, used: number, highUsed: number[], level: number): SpendResult {
+export function canSpend(sp: SpellPoints, used: number, highUsed: number[], level: number, limitHigh = false): SpendResult {
   if (level < 1 || level > 9) return { ok: false, reason: 'Cantrips cost no points.' };
   if (level > sp.maxLevel) return { ok: false, reason: `With spell points you can cast spells up to ${ordinalOf(sp.maxLevel)} level.` };
-  if (level >= ONCE_PER_REST_LEVEL && highUsed.includes(level)) {
+  if (limitHigh && level >= ONCE_PER_REST_LEVEL && highUsed.includes(level)) {
     return { ok: false, reason: `You have already cast a ${ordinalOf(level)}-level spell with points since your last long rest.` };
   }
   const cost = SPELL_POINT_COST[level];

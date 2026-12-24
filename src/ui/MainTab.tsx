@@ -64,7 +64,7 @@ export function MainTab({ c, app, sheet: s, mutate }: { c: Character; app: AppSt
                   <RollChip expr={`1d20${signed(s.mods[a])}`} label={`${ABBR[a]} check`}><span className="big">{signed(s.mods[a])}</span></RollChip>
                   <span className="muted small">{s.scores[a]}</span>
                   <span className="small">Save <RollChip expr={`1d20${signed(save.bonus)}`} label={`${ABBR[a]} save`}>{signed(save.bonus)}</RollChip>{save.proficient && ' ●'}</span>
-                  <NumberInput className="base" value={c.abilities[a]} min={1} max={30} onChange={(n) => setBase(a, n)} />
+                  <NumberInput className="base" value={c.abilities[a]} min={1} max={100} onChange={(n) => setBase(a, n)} />
                 </div>
               );
             })}
@@ -74,7 +74,7 @@ export function MainTab({ c, app, sheet: s, mutate }: { c: Character; app: AppSt
                 <RollChip expr={`1d20${signed(ca.mod)}`} label={`${ca.name} check`}><span className="big">{signed(ca.mod)}</span></RollChip>
                 <span className="muted small">{ca.name}</span>
                 <span className="small">Save <RollChip expr={`1d20${signed(ca.save)}`} label={`${ca.name} save`}>{signed(ca.save)}</RollChip>{ca.saveProficient && ' ●'}</span>
-                <NumberInput className="base" value={ca.score} min={1} max={30} onChange={(n) => mutate(() => updateCustomAbility(ca.el, { score: n }))} />
+                <NumberInput className="base" value={ca.score} min={1} max={100} onChange={(n) => mutate(() => updateCustomAbility(ca.el, { score: n }))} />
               </div>
             ))}
           </div>
@@ -237,7 +237,7 @@ function AbilityEditor({ initial, onClose, onSave, onRemove }: {
       <div className="grid2">
         <Field label="Name"><input autoFocus value={v.name} placeholder="Sanity" onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
         <Field label="Abbreviation"><input value={v.abbr} maxLength={5} placeholder={abbr || 'SAN'} onChange={(e) => setV({ ...v, abbr: e.target.value.toUpperCase() })} /></Field>
-        <Field label="Score"><NumberInput value={v.score} min={1} max={30} onChange={(n) => setV({ ...v, score: n })} /></Field>
+        <Field label="Score"><NumberInput value={v.score} min={1} max={100} onChange={(n) => setV({ ...v, score: n })} /></Field>
         <label className="check"><input type="checkbox" checked={v.saveProf} onChange={(e) => setV({ ...v, saveProf: e.target.checked })} /> Proficient in saving throws</label>
       </div>
       <footer className="modal-actions">

@@ -458,7 +458,38 @@ export interface ClassFeature {
   special: string; proficiencies: string[]; rolls: Roll[]; subclass: string; el: XElement;
 }
 export interface SlotRow { level: number; optional: boolean; values: number[] } // [cantrips, 1st..9th]
-export interface Counter { name: string; value: number; reset: string; level: number; subclass: string }
+/**
+ * A class resource (<counter>). `formula` holds a value that is not a plain number, such as "CHA",
+ * "PROF" or "4*CHA+LVL" (a Hearthsheet extension), worked out on the sheet; `value` is then 0.
+ */
+export interface Counter { name: string; value: number; reset: string; level: number; subclass: string; formula?: string }
+
+// ---- Hearthsheet extensions on features and traits (other apps ignore them):
+//   <uses reset="L">2</uses>          a resource on the sheet (the number may be a formula)
+//   <choose>1</choose>                how many of this feature's options ("Name: Option") to pick
+//   <swap>longrest</swap>             options can be changed after a long rest ("levelup": on a level up)
+//   <grantSpells uses="1" reset="L">Misty Step, Hunter's Mark</grantSpells>
+//                                     spells it gives, always prepared; with uses, cast that often without a slot
+//   <spellChoices>2</spellChoices>    (in an <autolevel>) new spells to learn at that level
+
+export type SwapRule = '' | 'levelup' | 'longrest';
+export const swapRuleOf = (f: XElement): SwapRule => {
+  const v = childText(f, 'swap').toLowerCase().replace(/[^a-z]/g, '');
+  return v === 'longrest' ? 'longrest' : v === 'levelup' ? 'levelup' : '';
+};
+export const chooseCountOf = (f: XElement) => num(childText(f, 'choose'), 0);
+export interface GrantedSpells { spells: string[]; uses: string; reset: string }
+export function grantedSpellsOf(f: XElement): GrantedSpells | null {
+  const g = child(f, 'grantSpells');
+  if (!g) return null;
+  const spells = splitList(textOf(g));
+  return spells.length ? { spells, uses: attr(g, 'uses') ?? '', reset: (attr(g, 'reset') ?? '').toUpperCase().slice(0, 1) } : null;
+}
+export function usesOf(f: XElement): { value: string; reset: string } | null {
+  const u = child(f, 'uses');
+  const value = u ? textOf(u).trim() : '';
+  return u && value ? { value, reset: (attr(u, 'reset') ?? '').toUpperCase().slice(0, 1) } : null;
+}
 
 /** "2,3,0,0,0,0,0,0,0,0," or "4, 3, 2" → 10 numbers, cantrips first. */
 export function parseSlots(s: string): number[] {
@@ -478,6 +509,8 @@ export function classView(e: XElement) {
   const slots: SlotRow[] = [];
   const counters: Counter[] = [];
   const asiLevels = new Set<number>();
+  /** New spells to learn, by class level (homebrew classes). */
+  const spellChoices = new Map<number, number>();
   for (const al of elements(e, 'autolevel')) {
     const level = autolevelLevel(al);
     if (yes(attr(al, 'scoreImprovement')) || yes(childText(al, 'scoreImprovement'))) asiLevels.add(level);
@@ -493,11 +526,15 @@ export function classView(e: XElement) {
       slots.push({ level, optional: yes(attr(s, 'optional')), values: parseSlots(textOf(s)) });
     }
     for (const c of elements(al, 'counter')) {
+      const raw = childText(c, 'value');
+      const plain = /^\d+$/.test(raw);
       counters.push({
-        name: childText(c, 'name'), value: num(childText(c, 'value')), reset: childText(c, 'reset'),
-        level, subclass: childText(c, 'subclass'),
+        name: childText(c, 'name'), value: plain ? num(raw) : 0, reset: childText(c, 'reset'),
+        level, subclass: childText(c, 'subclass'), ...(raw && !plain ? { formula: raw } : {}),
       });
     }
+    const sc = num(childText(al, 'spellChoices') || attr(al, 'spellChoices') || '', 0);
+    if (sc > 0) spellChoices.set(level, (spellChoices.get(level) ?? 0) + sc);
   }
   const prof = proficiencyNames(e);
   const subclasses = subclassNames(features, counters);
@@ -528,7 +565,7 @@ export function classView(e: XElement) {
     wealth: childText(e, 'wealth'),
     spellAbility: parseAbility(childText(e, 'spellAbility')),
     slotsReset: childText(e, 'slotsReset'),
-    features, slots, counters, asiLevels,
+    features, slots, counters, asiLevels, spellChoices,
     subclasses, subclassLevels, subclassLabel: subclassLabel || 'Subclass', variants,
   };
 }

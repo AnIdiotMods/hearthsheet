@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ClassFeature, Library, SKILLS, ownsFeature, sourceOf, sourceTag, stripLevelPrefix } from '../model/compendium';
-import { Character, chosenSubclasses, classFeats } from '../model/character';
+import { Character, addClassFeat, chosenSubclasses, classFeats, removeClassFeat } from '../model/character';
 import { CV, Sheet as SheetData } from '../rules/derive';
 import { OptionContext, OptionGroup, OptionItem } from '../rules/options';
 import { subclassChoicesAt, subclassFeaturesAt } from '../rules/level';
-import { XElement, childText, elements, setChildText } from '../xml/xml';
+import { XElement, childText, elements, removeChild, setChildText } from '../xml/xml';
 import { RichText, TextToggle, confirmOverLimit } from './common';
 import { setSkillSetting } from '../model/custom';
 
@@ -40,33 +40,44 @@ const FAMILY_TITLE: Record<string, string> = {
 export const familyTitle = (f: string) => FAMILY_TITLE[f.toLowerCase()] ?? f;
 
 /** Lists of class options to tick, grouped by family. Groups the class grants at this level start open. */
-export function OptionGroupsPicker({ groups, picked, onToggle, intro }: {
+export function OptionGroupsPicker({ groups, picked, onToggle, intro, dropped = [], canDrop, allOpen }: {
   groups: OptionGroup[]; picked: string[]; onToggle: (o: OptionItem, on: boolean) => void; intro?: string;
+  /** Known options the player is giving up (swapping out). */
+  dropped?: string[];
+  /** Groups whose known options can be unticked here (swapped for others). */
+  canDrop?: (g: OptionGroup) => boolean;
+  allOpen?: boolean;
 }) {
   if (!groups.length) return null;
-  const now = groups.filter((g) => g.now);
-  const later = groups.filter((g) => !g.now);
+  const now = allOpen ? groups : groups.filter((g) => g.now);
+  const later = allOpen ? [] : groups.filter((g) => !g.now);
+  const group = (g: OptionGroup, open?: boolean) => (
+    <Group key={g.family} g={g} picked={picked} onToggle={onToggle} open={open} dropped={dropped} canDrop={!!canDrop?.(g)} />
+  );
   return (
     <div className="option-groups">
       {intro && <p className="muted small">{intro}</p>}
-      {now.map((g) => <Group key={g.family} g={g} picked={picked} onToggle={onToggle} open />)}
+      {now.map((g) => group(g, true))}
       {later.length > 0 && (
         <details className="more-options">
           <summary className="muted">{now.length ? 'Other class options' : 'Class options'} ({later.map((g) => familyTitle(g.family)).join(', ')})</summary>
-          {later.map((g) => <Group key={g.family} g={g} picked={picked} onToggle={onToggle} />)}
+          {later.map((g) => group(g))}
         </details>
       )}
     </div>
   );
 }
 
-function Group({ g, picked, onToggle, open }: { g: OptionGroup; picked: string[]; onToggle: (o: OptionItem, on: boolean) => void; open?: boolean }) {
+function Group({ g, picked, onToggle, open, dropped, canDrop }: {
+  g: OptionGroup; picked: string[]; onToggle: (o: OptionItem, on: boolean) => void; open?: boolean; dropped: string[]; canDrop: boolean;
+}) {
   const [q, setQ] = useState('');
   const [showUnavailable, setShowUnavailable] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const chosenHere = g.options.filter((o) => picked.includes(o.name)).length;
-  const taken = g.options.filter((o) => o.taken).length;
-  const remaining = g.max !== null ? g.max - g.known - chosenHere : null;
+  const chosenHere = g.options.filter((o) => !o.taken && picked.includes(o.name)).length;
+  const droppedHere = g.options.filter((o) => o.taken && dropped.includes(o.name)).length;
+  const taken = g.options.filter((o) => o.taken).length - droppedHere;
+  const remaining = g.max !== null ? g.max - (g.known - droppedHere) - chosenHere : null;
   const unavailable = g.options.filter((o) => o.prereqMet === false && !o.taken && !picked.includes(o.name)).length;
   const list = g.options.filter((o) => (!q || o.label.toLowerCase().includes(q.toLowerCase()))
     && (showUnavailable || o.prereqMet !== false || o.taken || picked.includes(o.name)));
@@ -78,6 +89,7 @@ function Group({ g, picked, onToggle, open }: { g: OptionGroup; picked: string[]
         {remaining !== null && remaining > 0 && <>{' '}<span className="tag">choose {remaining}</span></>}
         {remaining !== null && remaining < 0 && <>{' '}<span className="tag too-high">{-remaining} over</span></>}
         {chosenHere > 0 && <>{' '}<span className="tag">{chosenHere} chosen</span></>}
+        {canDrop && <span className="muted small"> · {g.swap === 'longrest' ? 'can be changed after a long rest' : 'untick a known one to swap it'}</span>}
       </summary>
       <div className="row">
         {g.options.length > 10 && <input type="search" placeholder={`Search ${familyTitle(g.family).toLowerCase()}…`} value={q} onChange={(e) => setQ(e.target.value)} />}
@@ -89,7 +101,7 @@ function Group({ g, picked, onToggle, open }: { g: OptionGroup; picked: string[]
         {list.map((o) => (
           <li key={o.name} className={o.prereqMet === false ? 'unmet' : ''}>
             <label>
-              <input type="checkbox" disabled={o.taken} checked={o.taken || picked.includes(o.name)} onChange={async (e) => {
+              <input type="checkbox" disabled={o.taken && !canDrop} checked={o.taken ? !dropped.includes(o.name) : picked.includes(o.name)} onChange={async (e) => {
                 const on = e.target.checked;
                 if (on && remaining !== null && remaining <= 0
                   && !(await confirmOverLimit(`${familyTitle(g.family)}: you can know ${g.max}, and this would make ${g.known + chosenHere + 1}.`))) return;
@@ -98,7 +110,7 @@ function Group({ g, picked, onToggle, open }: { g: OptionGroup; picked: string[]
               <span>{o.label}</span>
             </label>
             {o.sourceTag && <>{' '}<span className="tag unofficial">{o.sourceTag}</span></>}
-            {o.taken && <>{' '}<span className="tag">known</span></>}
+            {o.taken && <>{' '}<span className="tag">{dropped.includes(o.name) ? 'giving up' : 'known'}</span></>}
             {o.prerequisite && <span className={`small ${o.prereqMet === false ? 'danger' : 'muted'}`}> · {o.prereqMet === false ? o.prereqNote : o.prerequisite}</span>}
             <button className="link small" onClick={() => setExpanded(expanded === o.name ? null : o.name)}>{expanded === o.name ? 'hide' : 'details'}</button>
             {expanded === o.name && <RichText text={o.text} label={o.label} />}
@@ -272,3 +284,15 @@ export function applyExtraChoices(ch: Character, ce: XElement | null, needs: Ext
 }
 
 export type { ClassFeature };
+
+/** Give up some known options and take others (a swap on a level up or after a long rest). */
+export function swapOptions(ch: Character, ce: XElement, add: OptionItem[], drop: OptionItem[]) {
+  for (const o of drop) {
+    if (o.feature) removeClassFeat(ce, o.name);
+    for (const f of ch.feats) if (childText(f, 'name') === o.name) removeChild(ch.ch, f);
+  }
+  for (const o of add) {
+    if (o.feature) addClassFeat(ce, o.feature);
+    else if (o.feat) ch.addFeat(o.feat.el);
+  }
+}

@@ -197,7 +197,7 @@ function CreatureEditor({ cr, mutate, onClose }: { cr: XElement; mutate: Mutate;
         {ABILITY_TAGS.map((a, i) => (
           <div key={a} className="score-pick">
             <b>{ABBR[ABILITIES[i]]}</b>
-            <NumberInput value={parseInt(t(a), 10) || 10} min={1} max={30} onChange={(v) => mutate(() => setField(cr, a, String(v)))} />
+            <NumberInput value={parseInt(t(a), 10) || 10} min={1} max={100} onChange={(v) => mutate(() => setField(cr, a, String(v)))} />
           </div>
         ))}
       </div>

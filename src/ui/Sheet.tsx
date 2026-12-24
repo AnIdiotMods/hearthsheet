@@ -1,13 +1,13 @@
 import { useMemo, useReducer, useRef, useState } from 'react';
-import { ABBR, ABILITIES, Ability, ClassFeature, featView, isPlaceholderFeature, itemView, spellView } from '../model/compendium';
+import { ABBR, ABILITIES, Ability, ClassFeature, featView, isPlaceholderFeature, itemView, spellClassMatches, spellView } from '../model/compendium';
 import {
-  AppState, COIN_KINDS, Character, CharacterRecord, CoinKind, emptyAppState, classLevel, classSpells, coinKind,
+  AppState, COIN_KINDS, Character, CharacterRecord, CoinKind, emptyAppState, classFeats, classLevel, classSpells, coinKind,
   containerCarried, hdCurrent, isAttuned, isEquipped, isPrepared, itemQuantity, setAttuned,
   setEquipped, setHdCurrent, setItemQuantity, setPrepared,
 } from '../model/character';
 import { hpMaxOf, setHpCurrent, setHpTemp } from '../model/creature';
 import { restTrackers } from '../model/tracker';
-import { Sheet as SheetData, deriveSheet } from '../rules/derive';
+import { Sheet as SheetData, classSlotRow, deriveSheet } from '../rules/derive';
 import { Movement, OTHER_SPEEDS, OtherSpeed, setMovement } from '../model/movement';
 import { applyLevelUp, defaultSubclassPicks, levelOptions, removeLevel, subclassFeaturesAt, syncClassSlots, XP_TABLE } from '../rules/level';
 import { cryptoRng, resolveFormula } from '../rules/dice';
@@ -22,7 +22,7 @@ import { Picker } from './Picker';
 import { MainTab } from './MainTab';
 import {
   ExpertisePicker, ExtraChoicesPicker, ExtraValues, OptionGroupsPicker, SubclassFeatures, applyExtraChoices, emptyExtras, extraNeeds,
-  optionContext, subclassOptionLabel,
+  optionContext, subclassOptionLabel, swapOptions,
 } from './Options';
 import { Field, Modal, Mutate, NumberInput, RollChip, TextInput, TextToggle, TooHighTag, confirmOverLimit, signed, useApp } from './common';
 import { CreateFlow } from './Creator';
@@ -405,7 +405,7 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
   const pointsOn = !!sp?.on;
   const spend = (level: number) => {
     if (!sp) return;
-    const ok = canSpend(sp, sp.used, sp.highUsed, level);
+    const ok = canSpend(sp, sp.used, sp.highUsed, level, sp.limitHigh);
     if (!ok.ok) { void tell(ok.reason); return; }
     mutate((_, a) => {
       const cur = a.spellPoints ?? { on: true, used: 0, high: [] };
@@ -455,8 +455,8 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
             </span>
             <span className="row wrap">
               {Array.from({ length: sp.maxLevel }, (_, i) => i + 1).map((l) => {
-                const ok = canSpend(sp, sp.used, sp.highUsed, l);
-                const usedHigh = l >= ONCE_PER_REST_LEVEL && sp.highUsed.includes(l);
+                const ok = canSpend(sp, sp.used, sp.highUsed, l, sp.limitHigh);
+                const usedHigh = sp.limitHigh && l >= ONCE_PER_REST_LEVEL && sp.highUsed.includes(l);
                 return (
                   <button key={l} className="small" disabled={!ok.ok} title={ok.ok ? `Spend ${SPELL_POINT_COST[l]} points to cast a ${ordinal(l)}-level spell` : ok.reason}
                     onClick={() => spend(l)}>
@@ -465,7 +465,12 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
                 );
               })}
             </span>
-            {sp.maxLevel >= ONCE_PER_REST_LEVEL && <span className="muted small">Spells of {ordinal(ONCE_PER_REST_LEVEL)} level and higher: one of each level per long rest.</span>}
+            {sp.maxLevel >= ONCE_PER_REST_LEVEL && (
+              <label className="check small" title="An optional rule from the Dungeon Master's Guide. Off: cast high-level spells as often as your points allow.">
+                <input type="checkbox" checked={sp.limitHigh} onChange={(e) => mutate((_, a) => { a.spellPoints = { on: true, used: 0, high: [], ...a.spellPoints, limitHigh: e.target.checked }; })} />
+                Limit spells of {ordinal(ONCE_PER_REST_LEVEL)} level and higher to one of each level per long rest
+              </label>
+            )}
           </div>
         )}
         {((maxSlot > 0 && !pointsOn) || sheet.pact) && (
@@ -718,7 +723,12 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
   const [optionFeats, setOptionFeats] = useState<OptionItem[]>([]);
   const [expertise, setExpertise] = useState<string[]>([]);
   const [extras, setExtras] = useState<ExtraValues>(emptyExtras());
+  const [dropped, setDropped] = useState<OptionItem[]>([]);
+  const [newSpells, setNewSpells] = useState<string[]>([]);
+  /** Several levels at once: the class level to reach; each level's choices are shown in turn. */
+  const [goal, setGoal] = useState<number | null>(null);
   const sheet = deriveSheet(c, emptyAppState(), options);
+  const resetStep = () => { setSubclass(''); setChoices(null); setOptionFeats([]); setExpertise([]); setExtras(emptyExtras()); setDropped([]); setNewSpells([]); setFeat(''); };
 
   const existingEl = target.startsWith('existing:') ? existing[+target.split(':')[1]] : undefined;
   const newEl = target.startsWith('new:') ? lib.byKind.class.find((e) => e.name === target.slice(4))?.el : undefined;
@@ -734,9 +744,16 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
   })) : [];
   const pickedOptions = [...picked, ...optionFeats.map((o) => o.name)];
   const toggleOption = (o: OptionItem, on: boolean) => {
+    if (o.taken) { setDropped(on ? dropped.filter((x) => x.name !== o.name) : [...dropped, o]); return; }
     if (o.feature) toggle(o.name, on);
     else setOptionFeats(on ? [...optionFeats, o] : optionFeats.filter((x) => x.name !== o.name));
   };
+  // Known options that may be swapped on a level up: lists the Creator marks so, and invocations and
+  // maneuvers (the rules let you replace one when you gain a level).
+  const canSwap = (g: { family: string; swap?: string }) => !!g.swap || /invocation|maneuver/i.test(g.family);
+  const lastLevel = Math.min(20 - c.totalLevel + (nextLevel - 1), goal ?? nextLevel);
+  const stepsLeft = Math.max(0, lastLevel - nextLevel);
+  const spellCount = lo?.cv.spellChoices.get(nextLevel) ?? 0;
   const needsExpertise = grantsExpertise(incoming);
   const needs = extraNeeds(incoming, lo?.cv.skillChoices);
   const subclassPick = (sub: string) => {
@@ -770,10 +787,23 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
       }, cryptoRng, options);
       granted = classSpells(ce).map((sp) => childText(sp, 'name')).filter((n) => !before.has(n));
       for (const o of optionFeats) if (o.feat) ch.addFeat(o.feat.el);
+      if (dropped.length) swapOptions(ch, ce, [], dropped);
+      for (const name of newSpells) {
+        const src = lib.byKind.spell.find((e) => e.name === name);
+        if (src && !classSpells(ce).some((sp) => childText(sp, 'name').toLowerCase() === name.toLowerCase())) ch.addSpell(ce, src.el);
+      }
       for (const name of needsExpertise ? expertise : []) setSkillSetting(ch.ch, name, { prof: 2 }, (e) => ch.insert(e));
       applyExtraChoices(ch, ce, needs, extras);
     });
     if (granted.length) toast(`Always prepared: ${granted.join(', ')}`);
+    if (stepsLeft > 0 && c.totalLevel < 20) {
+      // On to the next level of the same class, which is now on the character.
+      const i = c.classes.findIndex((ce) => childText(ce, 'name').toLowerCase() === lo.cv.name.toLowerCase());
+      if (i >= 0) setTarget(`existing:${i}`);
+      resetStep();
+      toast(`${lo.cv.name} ${nextLevel} done; now level ${nextLevel + 1}.`);
+      return;
+    }
     onClose();
   };
 
@@ -790,12 +820,23 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
     <Modal title="Level up" onClose={onClose} wide>
       {c.totalLevel >= 20 && <p className="danger">This character is already level 20.</p>}
       <Field label="Class">
-        <select value={target} onChange={(e) => { setTarget(e.target.value); setSubclass(''); setChoices(null); setOptionFeats([]); setExpertise([]); setExtras(emptyExtras()); }}>
+        <select value={target} onChange={(e) => { setTarget(e.target.value); resetStep(); setGoal(null); }}>
           {existing.map((ce, i) => <option key={i} value={`existing:${i}`}>{childText(ce, 'name')} → {classLevel(ce) + 1}</option>)}
           {lib.byKind.class.filter((e) => !existing.some((ce) => childText(ce, 'name').toLowerCase() === e.name.toLowerCase()))
             .map((e) => <option key={e.name} value={`new:${e.name}`}>{e.name} (new class, multiclass)</option>)}
         </select>
       </Field>
+      {classEl && c.totalLevel < 20 && (
+        <div className="row wrap">
+          <label className="row small">New {lo?.cv.name ?? 'class'} level
+            <NumberInput className="qty" value={lastLevel} min={nextLevel} max={20 - c.totalLevel + (nextLevel - 1)} ariaLabel="New class level"
+              onChange={(n) => setGoal(Math.max(nextLevel, n))} />
+          </label>
+          {lastLevel > nextLevel
+            ? <span className="tag">level {nextLevel} of {nextLevel}–{lastLevel}: each level’s choices are shown in turn</span>
+            : <span className="muted small">Type a higher level to go up several levels; each level’s choices are shown in turn.</span>}
+        </div>
+      )}
       {newEl && existing.length > 0 && <p className="muted small">Multiclassing: check ability score prerequisites. Only the first class grants saving throw proficiencies.</p>}
       {lo && (
         <>
@@ -836,8 +877,9 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
               </div>
             </>
           )}
-          <OptionGroupsPicker groups={groups} picked={pickedOptions} onToggle={toggleOption}
+          <OptionGroupsPicker groups={groups} picked={pickedOptions} onToggle={toggleOption} dropped={dropped.map((o) => o.name)} canDrop={canSwap}
             intro={groups.some((g) => g.now) ? 'Your class lets you choose from these lists at this level. Already known options are ticked.' : undefined} />
+          <LevelSpellChoices cv={lo.cv} level={nextLevel} count={spellCount} classEl={existingEl} picked={newSpells} setPicked={setNewSpells} />
           {needsExpertise && <ExpertisePicker skills={sheet.skills} picked={expertise} onChange={setExpertise} />}
           <ExtraChoicesPicker needs={needs} value={extras} onChange={setExtras} proficient={sheet.skills.filter((sk) => sk.proficient).map((sk) => sk.name)} />
           {lo.otherSubclassFeatures.length > 0 && (
@@ -879,8 +921,64 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
         )}
         <span className="spacer" />
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!classEl || c.totalLevel >= 20 || (asiMode === 'split' && asiA === asiB)} onClick={apply}>Apply</button>
+        <button className="primary" disabled={!classEl || c.totalLevel >= 20 || (asiMode === 'split' && asiA === asiB)} onClick={apply}>
+          {stepsLeft > 0 ? `Apply level ${nextLevel} and continue` : 'Apply'}
+        </button>
       </footer>
     </Modal>
+  );
+}
+
+/**
+ * New spells to learn on a level up: the number the class sets for that level (homebrew classes), or
+ * any number for a spellcaster (optional, folded away).
+ */
+function LevelSpellChoices({ cv, level, count, classEl, picked, setPicked }: {
+  cv: ReturnType<typeof levelOptions>['cv']; level: number; count: number; classEl?: XElement; picked: string[]; setPicked: (v: string[]) => void;
+}) {
+  const { lib } = useApp();
+  const [q, setQ] = useState('');
+  const row = classSlotRow(cv, level, classEl ? classFeats(classEl).map((f) => f.name) : []) ?? [];
+  const caster = row.some((n) => n > 0) || !!cv.spellAbility;
+  if (!count && !caster) return null;
+  const maxLevel = row.slice(1).reduce((m, n, i) => (n > 0 ? i + 1 : m), 0) || (count ? 9 : 0);
+  const known = new Set(classEl ? classSpells(classEl).map((sp) => childText(sp, 'name').toLowerCase()) : []);
+  const list = lib.byKind.spell.filter((e) => {
+    const v = spellView(e.el);
+    if (v.level > maxLevel || (v.level === 0 && !row[0] && !count)) return false;
+    if (q && !e.name.toLowerCase().includes(q.toLowerCase())) return false;
+    return v.classes.some((x) => spellClassMatches(x, cv.name, []));
+  }).map((e) => ({ e, level: spellView(e.el).level })).sort((a, b) => a.level - b.level || a.e.name.localeCompare(b.e.name));
+  const body = (
+    <>
+      <input type="search" placeholder={`Search ${cv.name} spells…`} aria-label="Search spells" value={q} onChange={(e) => setQ(e.target.value)} />
+      <ul className="option-list">
+        {list.slice(0, 300).map(({ e, level: l }) => (
+          <li key={e.name}>
+            <label>
+              <input type="checkbox" disabled={known.has(e.name.toLowerCase())} checked={known.has(e.name.toLowerCase()) || picked.includes(e.name)}
+                onChange={(x) => setPicked(x.target.checked ? [...picked, e.name] : picked.filter((n) => n !== e.name))} />
+              <span>{e.name}</span>
+            </label>
+            <span className="muted small"> · {l ? ordinal(l) : 'cantrip'}{known.has(e.name.toLowerCase()) ? ' · known' : ''}</span>
+          </li>
+        ))}
+        {!list.length && <li className="muted small">No {cv.name} spells in the compendium{q ? ' match' : ''}.</li>}
+      </ul>
+    </>
+  );
+  if (!count) {
+    return (
+      <details className="more-options">
+        <summary className="muted">Learn spells now (optional){picked.length ? ` · ${picked.length} chosen` : ''}</summary>
+        {body}
+      </details>
+    );
+  }
+  return (
+    <>
+      <h3>New spells <span className={`tag${picked.length > count ? ' too-high' : ''}`}>{picked.length > count ? `${picked.length - count} over` : `choose ${count - picked.length}`}</span></h3>
+      {body}
+    </>
   );
 }

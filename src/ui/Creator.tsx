@@ -5,7 +5,7 @@
 
 import { useReducer, useState } from 'react';
 import {
-  ABILITIES, DAMAGE_TYPES, ITEM_TYPES, Kind, SCHOOLS, SIZES, WEAPON_PROPERTIES, classView,
+  ABILITIES, Ability, DAMAGE_TYPES, ITEM_TYPES, Kind, SCHOOLS, SIZES, SKILLS, SwapRule, canonicalSkill, splitList, WEAPON_PROPERTIES, chooseCountOf, classView, grantedSpellsOf, swapRuleOf, usesOf,
 } from '../model/compendium';
 import {
   CREATOR_KINDS, CREATOR_LABEL, CreatorKind, HomebrewEntry, TAG, TEMPLATES, blankEntry, buildSubclass, entryName, homebrewEntries,
@@ -298,9 +298,8 @@ const FIELDS: Partial<Record<CreatorKind, FieldDef[]>> = {
   ],
   class: [
     { k: 'name', label: 'Name' }, { k: 'hd', label: 'Hit die', type: 'select', options: { 6: 'd6', 8: 'd8', 10: 'd10', 12: 'd12' } },
-    { k: 'proficiency', label: 'Saving throws and skill choices', hint: 'Comma-separated: two saving throws, then the skills to choose from' },
-    { k: 'numSkills', label: 'Number of skills to choose', type: 'number' }, { k: 'armor', label: 'Armor' }, { k: 'weapons', label: 'Weapons' },
-    { k: 'tools', label: 'Tools' }, { k: 'wealth', label: 'Starting gold', hint: 'e.g. 5d4x10' },
+    { k: 'numSkills', label: 'Number of skills to choose', type: 'number' },
+    { k: 'tools', label: 'Tools', hint: "e.g. Thieves' Tools, one musical instrument" }, { k: 'wealth', label: 'Starting gold', hint: 'e.g. 5d4x10' },
     { k: 'spellAbility', label: 'Spellcasting ability', type: 'select', options: ABILITY_NAMES },
   ],
 };
@@ -321,8 +320,10 @@ function KindForm({ kind, e, change }: { kind: CreatorKind; e: XElement; change:
       {kind === 'item' && <PropertyChecks e={e} change={change} />}
       {HAS_TEXT.includes(kind) && <TextsField e={e} change={change} />}
       {(BLOCKS[kind] ?? []).map((b) => <BlockList key={b.tag} e={e} tag={b.tag} label={b.label} attack={b.attack} change={change} />)}
+      {kind === 'feat' && <UsesAndSpells f={e} change={change} />}
       {HAS_MODIFIERS.includes(kind) && <ModifierList e={e} change={change} />}
       {HAS_ROLLS.includes(kind) && <RollList e={e} change={change} spell={kind === 'spell'} />}
+      {kind === 'class' && <ClassProficiencies e={e} change={change} />}
       {kind === 'class' && <ClassLevels e={e} change={change} />}
     </div>
   );
@@ -348,7 +349,9 @@ function SimpleField({ f, e, change }: { f: FieldDef; e: XElement; change: Chang
   }
   return (
     <Field label={f.label}>
-      <input type={f.type === 'number' ? 'number' : 'text'} value={v} placeholder={f.hint} title={f.hint} onChange={(x) => set(x.target.value)} />
+      {f.type === 'number'
+        ? <input type="number" value={v} placeholder={f.hint} title={f.hint} onChange={(x) => set(x.target.value)} />
+        : <TextInput value={v} placeholder={f.hint} title={f.hint} onChange={set} />}
     </Field>
   );
 }
@@ -397,6 +400,7 @@ function BlockList({ e, tag, label, attack, change }: { e: XElement; tag: string
             <button className="link danger small" onClick={() => change(() => { e.children.splice(e.children.indexOf(b), 1); })}>remove</button>
           </div>
           <TextsField e={b} change={change} label="Text" />
+          {tag === 'trait' && <UsesAndSpells f={b} change={change} />}
           {attack && (
             <Field label="Attack roll (name|to hit|damage), optional">
               <TextInput value={childText(b, 'attack')} placeholder="Bite|+4|1d6+2" aria-label={`${label} attack`} onChange={(v) => change(() => setChildText(b, 'attack', v))} />
@@ -451,6 +455,98 @@ function RollList({ e, change, spell }: { e: XElement; change: Change; spell: bo
   );
 }
 
+/** Uses per rest (<uses>) and spells given (<grantSpells>) for a race or background trait or a feat. */
+function UsesAndSpells({ f, change }: { f: XElement; change: Change }) {
+  const u = usesOf(f);
+  const g = grantedSpellsOf(f);
+  const [open, setOpen] = useState(!!(u || g));
+  if (!open) return <button className="link small" onClick={() => setOpen(true)}>Uses and spells…</button>;
+  const setUses = (value: string, reset: string) => change(() => setExtra(f, 'uses', value, [['reset', reset]]));
+  const setSpells = (spells: string, uses: string | undefined, reset: string | undefined) => change(() => setExtra(f, 'grantSpells', spells, [['uses', uses], ['reset', reset]]));
+  return (
+    <div className="feature-extras">
+      <div className="row wrap">
+        <Field label="Uses">
+          <TextInput value={u?.value ?? ''} placeholder="e.g. 1, PROF or CHA" aria-label="Uses"
+            title="How many times it can be used: a number or a formula (PROF, LVL, STR to CHA modifiers). Shown under Resources on the sheet."
+            onChange={(v) => setUses(v, u?.reset || 'L')} />
+        </Field>
+        <Field label="Regained after">
+          <select value={u?.reset ?? 'L'} disabled={!u} onChange={(x) => setUses(u?.value ?? '', x.target.value)}>
+            {Object.entries(RESETS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="row wrap">
+        <Field label="Spells it gives (always prepared)">
+          <TextInput value={g?.spells.join(', ') ?? ''} placeholder="e.g. Misty Step" aria-label="Spells it gives" onChange={(v) => setSpells(v, g?.uses, g?.reset)} />
+        </Field>
+        <Field label="Cast without a slot">
+          <TextInput value={g?.uses ?? ''} placeholder="times, e.g. 1" disabled={!g} aria-label="Free casts"
+            title="Leave empty to cast these with spell slots. Each spell gets its own count under Resources."
+            onChange={(v) => setSpells(g?.spells.join(', ') ?? '', v.trim() || undefined, g?.reset || 'L')} />
+        </Field>
+        <Field label="Regained after">
+          <select value={g?.reset || 'L'} disabled={!g?.uses} onChange={(x) => setSpells(g?.spells.join(', ') ?? '', g?.uses, x.target.value)}>
+            {Object.entries(RESETS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- classes: proficiencies
+
+const cap = (a: string) => a[0].toUpperCase() + a.slice(1);
+const ARMOR_CHOICES = ['Light Armor', 'Medium Armor', 'Heavy Armor', 'Shields'];
+const WEAPON_CHOICES = ['Simple Weapons', 'Martial Weapons'];
+
+/** Saving throws (two menus), the skills to choose from (ticks), armor and weapons (ticks plus free text). */
+function ClassProficiencies({ e, change }: { e: XElement; change: Change }) {
+  const list = splitList(childText(e, 'proficiency'));
+  const saves = list.filter((p) => ABILITIES.includes(p.toLowerCase() as Ability)).map((p) => p.toLowerCase());
+  const skills = list.filter((p) => !ABILITIES.includes(p.toLowerCase() as Ability)).map((p) => canonicalSkill(p) ?? p);
+  const write = (sv: string[], sk: string[]) => change(() => setChildText(e, 'proficiency', [...sv.filter(Boolean).map(cap), ...sk].join(', ')));
+  const setSave = (i: number, a: string) => { const sv = [saves[0] ?? '', saves[1] ?? '']; sv[i] = a; write(sv, skills); };
+  const ticks = (tag: 'armor' | 'weapons', choices: string[], label: string) => {
+    const items = splitList(childText(e, tag));
+    const has = (c: string) => items.some((x) => x.toLowerCase() === c.toLowerCase());
+    const toggle = (c: string, on: boolean) => change(() => setChildText(e, tag, (on ? [...items, c] : items.filter((x) => x.toLowerCase() !== c.toLowerCase())).join(', ')));
+    return (
+      <div className="field wide"><span>{label}</span>
+        <div className="checks">{choices.map((c) => <label key={c}><input type="checkbox" checked={has(c)} onChange={(x) => toggle(c, x.target.checked)} /> {c}</label>)}</div>
+        <TextInput value={childText(e, tag)} placeholder={tag === 'armor' ? 'or type, e.g. Light Armor, Shields' : 'or type, e.g. Simple Weapons, Hand Crossbows'} aria-label={label}
+          onChange={(v) => change(() => setChildText(e, tag, v))} />
+      </div>
+    );
+  };
+  return (
+    <div className="class-profs">
+      <div className="grid2">
+        {[0, 1].map((i) => (
+          <Field key={i} label={`Saving throw ${i + 1}`}>
+            <select value={saves[i] ?? ''} onChange={(x) => setSave(i, x.target.value)}>
+              <option value="">(none)</option>
+              {ABILITIES.filter((a) => a === saves[i] || !saves.includes(a)).map((a) => <option key={a} value={a}>{cap(a)}</option>)}
+            </select>
+          </Field>
+        ))}
+      </div>
+      <div className="field wide"><span>Skills the player chooses from</span>
+        <div className="checks">
+          {SKILLS.map(([sk]) => (
+            <label key={sk}><input type="checkbox" checked={skills.includes(sk)}
+              onChange={(x) => write(saves, x.target.checked ? [...skills, sk] : skills.filter((y) => y !== sk))} /> {sk}</label>
+          ))}
+        </div>
+      </div>
+      {ticks('armor', ARMOR_CHOICES, 'Armor')}
+      {ticks('weapons', WEAPON_CHOICES, 'Weapons')}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- classes: levels 1-20
 
 const levelOf = (al: XElement) => parseInt(attr(al, 'level') ?? childText(al, 'level') ?? '1', 10) || 1;
@@ -484,20 +580,26 @@ function ClassLevels({ e, change }: { e: XElement; change: Change }) {
                 if (x.target.checked) setAttr(ensure(L), 'scoreImprovement', 'YES');
               })} /> Ability Score Improvement</label>
               <Field label="Spell slots">
-                <input value={slotsText} placeholder="e.g. 3,2" aria-label={`Level ${L} spell slots`} onChange={(x) => change(() => setChildText(slotsHolder ?? ensure(L), 'slots', x.target.value))} />
+                <TextInput value={slotsText} placeholder="e.g. 3,2" aria-label={`Level ${L} spell slots`} onChange={(v) => change(() => setChildText(slotsHolder ?? ensure(L), 'slots', v))} />
               </Field>
             </div>
-            {feats.map(({ al, f }, i) => (
+            <Field label="New spells to learn" >
+              <input type="number" className="qty" min={0} max={20} value={spellChoicesAt(als)} aria-label={`Level ${L} new spells`}
+                title="At this level the character picks this many new spells from the class's spell list when levelling up"
+                onChange={(x) => change(() => setSpellChoices(als, ensure, L, Math.max(0, Math.min(20, +x.target.value || 0))))} />
+            </Field>
+            {feats.filter(({ al, f }) => !isOptionOf(al, f)).map(({ al, f }, i) => (
               <div key={i} className="block-item">
                 <div className="row">
-                  <TextInput value={childText(f, 'name')} placeholder="Feature name" aria-label={`Level ${L} feature name`} onChange={(v) => change(() => setChildText(f, 'name', v))} />
+                  <TextInput value={childText(f, 'name')} placeholder="Feature name" aria-label={`Level ${L} feature name`} onChange={(v) => change(() => renameFeature(al, f, v))} />
                   <label className="check small" title="Optional features are choices: subclass features and options such as fighting styles">
                     <input type="checkbox" checked={/^(yes|1|true)$/i.test(attr(f, 'optional') ?? childText(f, 'optional'))}
                       onChange={(x) => change(() => setAttr(f, 'optional', x.target.checked ? 'YES' : undefined))} /> optional
                   </label>
-                  <button className="link danger small" onClick={() => change(() => { al.children.splice(al.children.indexOf(f), 1); })}>remove</button>
+                  <button className="link danger small" onClick={() => change(() => removeFeature(al, f))}>remove</button>
                 </div>
                 <TextsField e={f} change={change} label="Text" />
+                <FeatureExtras al={al} f={f} change={change} />
               </div>
             ))}
             <button className="small" onClick={() => change(() => {
@@ -508,6 +610,128 @@ function ClassLevels({ e, change }: { e: XElement; change: Change }) {
           </details>
         );
       })}
+    </div>
+  );
+}
+
+const RESETS: Record<string, string> = { '': 'Never (by hand)', S: 'Short or long rest', L: 'Long rest' };
+const SWAPS: Record<SwapRule, string> = { '': 'Never', levelup: 'When you level up', longrest: 'After a long rest' };
+const featureName = (f: XElement) => childText(f, 'name');
+const optionsOf = (al: XElement, f: XElement) => {
+  const prefix = `${featureName(f)}:`.toLowerCase();
+  return [...elements(al, 'feature'), ...elements(al, 'feat')].filter((o) => o !== f && featureName(o).toLowerCase().startsWith(prefix));
+};
+/** An option ("Fighting Style: Archery") listed under its feature ("Fighting Style") at the same level. */
+const isOptionOf = (al: XElement, o: XElement) => {
+  const m = /^([^:]+):/.exec(featureName(o));
+  return !!m && [...elements(al, 'feature'), ...elements(al, 'feat')].some((f) => f !== o && featureName(f).toLowerCase() === m[1].trim().toLowerCase());
+};
+const counterOf = (al: XElement, name: string) => elements(al, 'counter').find((c) => childText(c, 'name').toLowerCase() === name.toLowerCase());
+function renameFeature(al: XElement, f: XElement, name: string) {
+  const old = featureName(f);
+  for (const o of optionsOf(al, f)) setChildText(o, 'name', `${name}: ${featureName(o).slice(old.length + 1).trim()}`);
+  const ct = counterOf(al, old);
+  if (ct) setChildText(ct, 'name', name);
+  setChildText(f, 'name', name);
+}
+function removeFeature(al: XElement, f: XElement) {
+  const drop = new Set<XElement>([f, ...optionsOf(al, f)]);
+  const ct = counterOf(al, featureName(f));
+  if (ct) drop.add(ct);
+  al.children = al.children.filter((c) => !(c.type === 'el' && drop.has(c)));
+}
+const spellChoicesAt = (als: XElement[]) => als.reduce((t, al) => t + (parseInt(childText(al, 'spellChoices'), 10) || 0), 0);
+function setSpellChoices(als: XElement[], ensure: (L: number) => XElement, L: number, n: number) {
+  for (const al of als) al.children = al.children.filter((c) => !(c.type === 'el' && c.name === 'spellChoices'));
+  if (n > 0) ensure(L).children.push(el('spellChoices', String(n)));
+}
+/** Set or clear a child element holding text (and attributes). */
+function setExtra(f: XElement, tag: string, text: string, attrs: [string, string | undefined][] = []) {
+  f.children = f.children.filter((c) => !(c.type === 'el' && c.name === tag));
+  if (!text.trim()) return;
+  const x = el(tag, text);
+  for (const [k, v] of attrs) if (v) x.attrs.push([k, v]);
+  f.children.push(x);
+}
+
+/** Uses per rest, options to pick from, and spells a class feature gives. */
+function FeatureExtras({ al, f, change }: { al: XElement; f: XElement; change: Change }) {
+  const name = featureName(f);
+  const ct = counterOf(al, name);
+  const uses = ct ? childText(ct, 'value') : '';
+  const reset = ct ? childText(ct, 'reset').toUpperCase().slice(0, 1) : 'L';
+  const setUses = (value: string, r: string) => {
+    const cur = counterOf(al, name);
+    if (!value.trim()) { if (cur) al.children.splice(al.children.indexOf(cur), 1); return; }
+    const c = cur ?? el('counter');
+    if (!cur) { c.children.push(el('name', name)); al.children.push(c); }
+    setChildText(c, 'value', value.trim());
+    setChildText(c, 'reset', r);
+  };
+  const options = optionsOf(al, f);
+  const g = grantedSpellsOf(f);
+  const [open, setOpen] = useState(!!(uses || options.length || g));
+  if (!open) return <button className="link small" onClick={() => setOpen(true)}>Uses, options and spells…</button>;
+  return (
+    <div className="feature-extras">
+      <div className="row wrap">
+        <Field label="Uses">
+          <TextInput value={uses} placeholder="e.g. 2, PROF or CHA" aria-label={`${name} uses`}
+            title="How many times it can be used: a number or a formula (PROF, LVL, STR to CHA modifiers, e.g. 1+CHA). Shown under Resources on the sheet."
+            onChange={(v) => change(() => setUses(v, reset || 'L'))} />
+        </Field>
+        <Field label="Regained after">
+          <select value={reset} disabled={!uses} onChange={(x) => change(() => setUses(uses, x.target.value))}>
+            {Object.entries(RESETS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="block-list">
+        <h4>Options to choose from <span className="muted small">e.g. fighting styles; the character picks from this list</span></h4>
+        {options.map((o, i) => (
+          <div key={i} className="block-item">
+            <div className="row">
+              <TextInput value={featureName(o).slice(name.length + 1).trim()} placeholder="Option name" aria-label={`${name} option name`}
+                onChange={(v) => change(() => setChildText(o, 'name', `${name}: ${v}`))} />
+              <button className="link danger small" onClick={() => change(() => { al.children.splice(al.children.indexOf(o), 1); })}>remove</button>
+            </div>
+            <TextsField e={o} change={change} label="Text" />
+          </div>
+        ))}
+        <div className="row wrap">
+          <button className="small" onClick={() => change(() => {
+            const o = el('feature', undefined, [['optional', 'YES']]);
+            o.children.push(el('name', `${name}: New option`), el('text', ''));
+            al.children.splice(al.children.indexOf(f) + 1 + options.length, 0, o);
+          })}>Add option</button>
+          <Field label="How many to pick">
+            <input type="number" className="qty" min={0} max={20} value={chooseCountOf(f) || ''} placeholder="1"
+              title="How many options the character picks at this level. A later feature with the same name (or one that mentions it) can give more."
+              onChange={(x) => change(() => setExtra(f, 'choose', String(Math.max(0, Math.min(20, +x.target.value || 0)) || '')))} />
+          </Field>
+          <Field label="Can be changed">
+            <select value={swapRuleOf(f)} onChange={(x) => change(() => setExtra(f, 'swap', x.target.value))}>
+              {Object.entries(SWAPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </Field>
+        </div>
+      </div>
+      <div className="row wrap">
+        <Field label="Spells it gives (always prepared)">
+          <TextInput value={g?.spells.join(', ') ?? ''} placeholder="e.g. Misty Step, Hunter's Mark" aria-label={`${name} spells`}
+            onChange={(v) => change(() => setExtra(f, 'grantSpells', v, [['uses', g?.uses], ['reset', g?.reset]]))} />
+        </Field>
+        <Field label="Cast without a slot">
+          <TextInput value={g?.uses ?? ''} placeholder="times, e.g. 1 or PROF" disabled={!g} aria-label={`${name} free casts`}
+            title="Leave empty to cast these with spell slots. A number or formula: each spell gets its own count under Resources."
+            onChange={(v) => change(() => setExtra(f, 'grantSpells', g?.spells.join(', ') ?? '', [['uses', v.trim() || undefined], ['reset', g?.reset || 'L']]))} />
+        </Field>
+        <Field label="Regained after">
+          <select value={g?.reset || 'L'} disabled={!g?.uses} onChange={(x) => change(() => setExtra(f, 'grantSpells', g?.spells.join(', ') ?? '', [['uses', g?.uses], ['reset', x.target.value]]))}>
+            {Object.entries(RESETS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Field>
+      </div>
     </div>
   );
 }

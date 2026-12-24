@@ -8,7 +8,7 @@ import { CV, Sheet as SheetData, progressionOf } from '../rules/derive';
 import { resolveFormula } from '../rules/dice';
 import { XElement, childText, removeChild } from '../xml/xml';
 import { Field, Modal, Mutate, NumberInput, RichText, useApp } from './common';
-import { OptionGroupsPicker, familyTitle, optionContext } from './Options';
+import { OptionGroupsPicker, familyTitle, optionContext, swapOptions } from './Options';
 import { Picker } from './Picker';
 import { ask } from './dialogs';
 import { OptionGroup, OptionItem, optionGroups } from '../rules/options';
@@ -53,6 +53,21 @@ export function FeaturesTab({ c, sheet, app, mutate, rollF }: { c: Character; sh
           })}
         </section>
       )}
+
+      {c.classes.map((ce, ci) => {
+        // Option lists the class lets the character change after a long rest (set in the Creator).
+        const groups = optionGroups(optionContext({ lib, cv: progressionOf(ce, options), level: classLevel(ce), c, classEl: ce, sheet, incoming: [] }))
+          .filter((g) => g.swap === 'longrest');
+        if (!groups.length) return null;
+        return (
+          <section key={`swap${ci}`} className="panel">
+            <h3>{childText(ce, 'name')} choices</h3>
+            <p className="muted small">You can change these after a long rest. Untick one and tick another to swap.</p>
+            <OptionGroupsPicker groups={groups} picked={[]} allOpen canDrop={() => true}
+              onToggle={(o, on) => mutate((ch) => swapOptions(ch, ce, !o.taken && on ? [o] : [], o.taken && !on ? [o] : []))} />
+          </section>
+        );
+      })}
 
       {c.classes.map((ce, ci) => {
         const cv = progressionOf(ce, options);

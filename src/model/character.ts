@@ -49,7 +49,8 @@ export interface AppState {
   exhaustion: number;
   hpTemp: number;
   /** Spell points (optional rule): switched on, points spent, and 6th-level-and-higher spells cast since the last long rest. */
-  spellPoints?: { on: boolean; used: number; high: number[] };
+  /** `limitHigh`: the optional rule that spells of 6th level and higher are cast once each per long rest. */
+  spellPoints?: { on: boolean; used: number; high: number[]; limitHigh?: boolean };
 }
 export const emptyAppState = (): AppState => ({
   pactUsed: 0, countersUsed: {}, deathSaves: { success: 0, failure: 0 }, conditions: [], inspiration: false,
@@ -278,7 +279,7 @@ function compiledFeat(name: string, text: string, extras: XElement[] = [], optio
 
 /** Keep modifier/proficiency/special/roll data from a compendium trait or feature. */
 function featureExtras(src: XElement): XElement[] {
-  return elements(src).filter((c) => ['modifier', 'special', 'proficiency', 'roll', 'subclass', 'tools'].includes(c.name)).map(cloneEl);
+  return elements(src).filter((c) => ['modifier', 'special', 'proficiency', 'roll', 'subclass', 'tools', 'uses', 'choose', 'swap', 'grantSpells'].includes(c.name)).map(cloneEl);
 }
 
 export function raceFromCompendium(src: XElement): XElement {
@@ -354,6 +355,8 @@ export function classFromCompendium(src: XElement): XElement {
       out.children.push(fe);
     }
     for (const ct of elements(al, 'counter')) out.children.push(cloneEl(ct));
+    const sc = childText(al, 'spellChoices') || al.attrs.find(([k]) => k === 'spellChoices')?.[1];
+    if (sc) out.children.push(el('spellChoices', sc));
     c.children.push(out);
   }
   if (cv.spellAbility) c.children.push(el('spellAbility', String(abilityIndex(cv.spellAbility))));

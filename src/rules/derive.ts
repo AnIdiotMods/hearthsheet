@@ -6,8 +6,9 @@ import { multiclassProficiencies } from './multiclass';
 export { multiclassProficiencies };
 import {
   ABBR, ABILITIES, Ability, ClassFeature, Counter, Modifier, SKILLS, Trait, backgroundView, canonicalSkill, classView,
-  isOptionalRule, isSkill, itemView, proficiencyNames, raceView, stripLevelPrefix, traitsOf,
+  grantedSpellsOf, isOptionalRule, isSkill, itemView, proficiencyNames, raceView, stripLevelPrefix, traitsOf, usesOf,
 } from '../model/compendium';
+import { sumExpression } from '../model/creature';
 import {
   AppState, Character, chosenSubclasses, classFeats, classHitDie, classLevel, classSlots,
   classSpellAbility, containerCarried, hasEmbeddedProgression, hdCurrent, isAttuned, isEquipped, itemQuantity,
@@ -111,7 +112,7 @@ export interface Sheet {
   slotsUsed: number[];
   pact: { level: number; count: number } | null;
   /** The spell points pool (optional rule); null for characters without spell slots of their own. */
-  spellPoints: (SpellPoints & { on: boolean; used: number; highUsed: number[] }) | null;
+  spellPoints: (SpellPoints & { on: boolean; used: number; highUsed: number[]; limitHigh: boolean }) | null;
   attacks: Attack[];
   features: ActiveFeature[];
   counters: (Counter & { source: string; builtin?: boolean; unlimited?: boolean })[];
@@ -219,8 +220,12 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   const features: ActiveFeature[] = [];
   const counters: Sheet['counters'] = [];
   const addMods = (ms: Modifier[], source: string) => ms.forEach((m) => modifiers.push({ ...m, source }));
-  const addFeature = (t: { name: string; text: string; special: string; rolls: { formula: string; description: string }[]; modifiers: Modifier[] }, source: string, level?: number) =>
+  /** Elements of active features, traits and feats, for the Hearthsheet extensions (<uses>, <grantSpells>). */
+  const featureEls: { name: string; el: XElement; source: string }[] = [];
+  const addFeature = (t: { name: string; text: string; special: string; rolls: { formula: string; description: string }[]; modifiers: Modifier[]; el?: XElement }, source: string, level?: number) => {
     features.push({ name: t.name, text: t.text, source, level, special: t.special, rolls: t.rolls, modifiers: t.modifiers });
+    if (t.el) featureEls.push({ name: t.name, el: t.el, source });
+  };
   const prof = { armor: new Set<string>(), weapons: new Set<string>(), tools: new Set<string>(), other: new Set<string>() };
   const skillProf = new Set<string>();
   const expertise = new Set<string>();
@@ -365,6 +370,22 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   if (firstCaster) formula.spellMod = mods[firstCaster];
   for (const bc of builtinCounters(classInfo, counters.map((x) => x.name), mods)) {
     counters.push({ name: bc.name, value: bc.value, reset: bc.reset, level: 0, subclass: '', source: bc.source, builtin: true, unlimited: bc.unlimited });
+  }
+  // Resources whose number is a formula ("CHA", "PROF", "4*CHA+LVL"), and the uses that features,
+  // traits and feats give (<uses>, and spells cast without a slot from <grantSpells uses>).
+  const formulaValue = (f: string) => Math.max(0, sumExpression(resolveFormula(f, formula)) ?? 0);
+  for (const ct of counters) if (ct.formula) ct.value = formulaValue(ct.formula);
+  const haveCounter = (name: string) => counters.some((x) => x.name.toLowerCase() === name.toLowerCase());
+  for (const { name, el, source } of featureEls) {
+    const u = usesOf(el);
+    const base = stripLevelPrefix(name);
+    if (u && !haveCounter(base)) counters.push({ name: base, value: formulaValue(u.value), reset: u.reset, level: 0, subclass: '', source });
+    const g = grantedSpellsOf(el);
+    if (g?.uses) {
+      for (const sp of g.spells) {
+        if (!haveCounter(sp)) counters.push({ name: sp, value: formulaValue(g.uses), reset: g.reset, level: 0, subclass: '', source: `${source}: ${base}` });
+      }
+    }
   }
 
   const sumMods = (pred: (m: SourcedModifier) => boolean) => sum(modifiers.filter((m) => m.mode === 'add' && pred(m)).map(valueOf));
@@ -586,7 +607,7 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   const pool = spellPointsFor(spellPointLevel(casterLevels, casterLevel));
   const spState = app.spellPoints;
   const spellPoints = pool ? {
-    ...pool, on: !!spState?.on, used: Math.min(pool.max, Math.max(0, spState?.used ?? 0)), highUsed: spState?.high ?? [],
+    ...pool, on: !!spState?.on, used: Math.min(pool.max, Math.max(0, spState?.used ?? 0)), highUsed: spState?.high ?? [], limitHigh: !!spState?.limitHigh,
   } : null;
 
   // ---- attacks

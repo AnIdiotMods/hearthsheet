@@ -14,7 +14,9 @@
 // chosen subclass feature) mentions it by name, e.g. "Eldritch Invocations"
 // mentions "Invocation" and "Combat Superiority" mentions "maneuvers".
 
-import { ClassFeature, Entry, Library, featView, sourceOf, sourceTag, spellView, stripLevelPrefix, subclassOwner } from '../model/compendium';
+import {
+  ClassFeature, Entry, Library, SwapRule, chooseCountOf, featView, sourceOf, sourceTag, spellView, stripLevelPrefix, subclassOwner, swapRuleOf,
+} from '../model/compendium';
 import type { CV } from './derive';
 import { baseClassName, is2024 } from './spellcount';
 
@@ -40,6 +42,8 @@ export interface OptionItem {
 
 export interface OptionGroup {
   family: string;
+  /** When chosen options can be changed (set on the granting feature in the Creator). */
+  swap?: SwapRule;
   /** Feature that grants the choice, e.g. "Eldritch Invocations". */
   grantedBy: string;
   /** The class grants (more of) this choice at the level being taken, or fewer are known than allowed. */
@@ -266,6 +270,13 @@ export function optionGroups(ctx: OptionContext): OptionGroup[] {
     if (triggers.some((f) => f.level === ctx.level && grants(f, g.family))) g.now = true;
     g.known = g.options.filter((o) => o.taken && !FREE_OPTION.test(o.name)).length;
     g.max = expectedOptionCount(g.family, ctx.cv.name, ctx.level, edition, [...ctx.known, ...triggers.map((t) => t.name)]);
+    // A homebrew class says how many to pick (<choose>) on the features that grant the list.
+    const own = ctx.cv.features.filter((f) => !f.optional && f.level <= ctx.level && familyOf(f.name).toLowerCase() !== g.family.toLowerCase()
+      && (stripLevelPrefix(f.name).toLowerCase() === g.family.toLowerCase() || grants(f, g.family)));
+    const chosen = own.reduce((t, f) => t + chooseCountOf(f.el), 0);
+    if (chosen > 0) g.max = chosen;
+    g.swap = own.map((f) => swapRuleOf(f.el)).find(Boolean) ?? '';
+    if (chosen > 0 && g.known < chosen) g.now = true;
     if (g.max !== null && g.known < g.max) g.now = true;
     g.options.sort((a, b) => Number(b.prereqMet !== false) - Number(a.prereqMet !== false) || a.label.localeCompare(b.label));
   }

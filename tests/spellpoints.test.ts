@@ -46,7 +46,9 @@ describe('spell points (optional rule)', () => {
   it('spends points, stops at the pool and the highest level, and allows one spell of 6th level or higher each per rest', () => {
     const sp = spellPointsFor(11)!; // 73 points, up to 6th
     expect(canSpend(sp, 0, [], 6)).toEqual({ ok: true });
-    expect(canSpend(sp, 0, [6], 6).ok).toBe(false);
+    // Without the optional limit, a 6th-level spell can be cast again while points remain.
+    expect(canSpend(sp, 0, [6], 6)).toEqual({ ok: true });
+    expect(canSpend(sp, 0, [6], 6, true).ok).toBe(false);
     expect(canSpend(sp, 0, [], 7).ok).toBe(false);
     expect(canSpend(sp, 72, [], 1).ok).toBe(false);
     expect(canSpend(sp, 71, [], 1)).toEqual({ ok: true });
