@@ -380,16 +380,23 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   // traits and feats give (<uses>, and spells cast without a slot from <grantSpells uses>).
   const formulaValue = (f: string) => Math.max(0, sumExpression(resolveFormula(f, formula)) ?? 0);
   for (const ct of counters) if (ct.formula) ct.value = formulaValue(ct.formula);
-  const haveCounter = (name: string) => counters.some((x) => x.name.toLowerCase() === name.toLowerCase()
-    || x.name.toLowerCase().startsWith(`${name.toLowerCase()} (`) || name.toLowerCase().startsWith(`${x.name.toLowerCase()}:`));
+  // "Channel Divinity (1/rest)" is the same resource as "Channel Divinity"; "Ki: Flurry of Blows" belongs to "Ki".
+  const bare = (n: string) => n.toLowerCase().replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const haveCounter = (name: string) => counters.some((x) => bare(x.name) === bare(name) || name.toLowerCase().startsWith(`${x.name.toLowerCase()}:`));
+  // A subclass feature's resource is named after the feature alone ("Warding Flare", not "Light Domain: Warding Flare").
+  const subclassNames = new Set(classes.flatMap(({ cv }) => cv.subclasses.map((x) => x.toLowerCase())));
+  const resourceName = (n: string) => {
+    const m = /^([^:]+):\s*(.+)$/.exec(n);
+    return m && subclassNames.has(m[1].trim().toLowerCase()) ? m[2] : n;
+  };
   // Features the built-in rules already count under another name (Font of Magic → Sorcery Points).
   const builtinNames = new Set(['spellcasting', 'pact magic', 'font of magic', 'combat superiority', 'ki', 'rage', 'bardic inspiration', 'channel divinity', 'wild shape', 'lay on hands', 'arcane recovery', 'action surge', 'second wind', 'indomitable']);
   for (const { name, el, source } of featureEls) {
     const u = usesOf(el);
-    const base = stripLevelPrefix(name);
+    const base = resourceName(stripLevelPrefix(name));
     if (u && !haveCounter(base)) counters.push({ name: base, value: formulaValue(u.value), reset: u.reset, level: 0, subclass: '', source });
     const g = grantedSpellsOf(el);
-    if (!u && !haveCounter(base) && !builtinNames.has(base.toLowerCase())) {
+    if (!u && !haveCounter(base) && !builtinNames.has(bare(base))) {
       // Uses described only in the text ("Once you use this trait, you can't use it again until ...").
       const t = usesFromText(features.find((f) => f.name === name)?.text ?? '');
       if (t) counters.push({ name: base, value: Math.max(t.min, formulaValue(t.value)), reset: t.reset, level: 0, subclass: '', source, fromText: true });
@@ -482,12 +489,14 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
     : sum(i.v.modifiers.filter((m) => m.mode === 'add' && m.category === 'bonus' && m.target === 'ac').map((m) => m.value ?? 0)));
   const armor = items.filter((i) => i.equipped && ['LA', 'MA', 'HA'].includes(i.v.type)).sort((a, b) => ownAc(b) - ownAc(a))[0];
   const shields = items.filter((i) => i.equipped && i.v.type === 'S').sort((a, b) => ownAc(b) - ownAc(a));
+  // Dwarves: "Your speed is not reduced by wearing heavy armor."
+  const heavyArmorNoSlow = () => features.some((f) => /speed is not reduced by wearing heavy armor/i.test(f.text));
   let ac: number;
   if (armor) {
     const dex = armor.v.type === 'LA' ? mods.dexterity : armor.v.type === 'MA' ? Math.min(2, mods.dexterity) : 0;
     ac = armor.v.ac + dex;
     acNotes.push(`${armor.v.name} ${armor.v.ac}${dex ? ` ${fmt(dex)} Dex` : ''}`);
-    if (armor.v.type === 'HA' && armor.v.strength && scores.strength < armor.v.strength) {
+    if (armor.v.type === 'HA' && armor.v.strength && scores.strength < armor.v.strength && !heavyArmorNoSlow()) {
       warnings.push(`${armor.v.name} requires Strength ${armor.v.strength}: speed -10`);
     }
     if (items.filter((i) => i.equipped && ['LA', 'MA', 'HA'].includes(i.v.type)).length > 1) {
@@ -554,7 +563,7 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   const speedNotes: string[] = [];
   let speed = (movement.walk ?? race?.speed ?? 30) + bonus('speed');
   if (movement.walk !== null) speedNotes.push(`Walking speed set to ${movement.walk} ft`);
-  if (armor && armor.v.type === 'HA' && armor.v.strength && scores.strength < armor.v.strength) { speed -= 10; speedNotes.push('Heavy armor without the Strength: -10'); }
+  if (armor && armor.v.type === 'HA' && armor.v.strength && scores.strength < armor.v.strength && !heavyArmorNoSlow()) { speed -= 10; speedNotes.push('Heavy armor without the Strength: -10'); }
   const fast = plainFeature(features, /^fast movement$/);
   if (fast && !(armor && armor.v.type === 'HA')) { speed += 10; speedNotes.push(`${fast.name} +10`); }
   const um = plainFeature(features, /^unarmored movement$/);

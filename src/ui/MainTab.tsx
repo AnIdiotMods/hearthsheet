@@ -194,11 +194,12 @@ export function MainTab({ c, app, sheet: s, mutate }: { c: Character; app: AppSt
                 {(['success', 'failure'] as const).map((k) => (
                   <span key={k}>{k === 'success' ? 'Successes' : 'Failures'}{' '}
                     {[1, 2, 3].map((n) => (
-                      <input key={n} type="checkbox" checked={app.deathSaves[k] >= n}
+                      <input key={n} type="checkbox" aria-label={`Death save ${k} ${n}`} checked={app.deathSaves[k] >= n}
                         onChange={(e) => mutate((_, a) => { a.deathSaves = { ...a.deathSaves, [k]: e.target.checked ? n : n - 1 }; })} />
                     ))}
                   </span>
                 ))}
+                {app.deathSaves.failure >= 3 ? <b className="danger">Dead</b> : app.deathSaves.success >= 3 ? <b>Stable</b> : null}
               </div>
             </>
           )}

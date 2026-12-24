@@ -833,7 +833,9 @@ export function itemView(e: XElement) {
     name: childText(e, 'name'),
     type,
     typeLabel: ITEM_TYPES[type] ?? type,
-    magic: yes(childText(e, 'magic')) || /\brarity\b|uncommon|\brare\b|legendary|artifact/i.test(detail) && !/non-?magical/i.test(detail),
+    // Rarity words, the DMG's "major"/"minor" magic item groups, and rings, rods and wands (always magic).
+    magic: yes(childText(e, 'magic')) || ['RG', 'RD', 'WD'].includes(type)
+      || /\brarity\b|uncommon|\brare\b|legendary|artifact|\bmajor\b|\bminor\b/i.test(detail) && !/non-?magical/i.test(detail),
     detail,
     weight: num(childText(e, 'weight')),
     value: childText(e, 'value'),

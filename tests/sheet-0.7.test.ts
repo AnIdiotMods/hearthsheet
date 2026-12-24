@@ -109,3 +109,75 @@ describe('proficiencies in feature text', () => {
     expect(proficienciesFromText('You gain proficiency in the Insight skill.')).toEqual({ armor: [], weapons: [] });
   });
 });
+
+describe('resources from text: wordings and names', () => {
+  it('reads "can\'t use this feature again until"', () => {
+    expect(usesFromText("If the cursed target dies, you regain hit points. You can't use this feature again until you finish a short or long rest.")).toEqual({ value: '1', min: 1, reset: 'S' });
+  });
+});
+
+describe('multiclassing and dwarves', () => {
+  it('lists unmet multiclass prerequisites', async () => {
+    const { unmetMulticlass } = await import('../src/rules/multiclass');
+    const sc = { strength: 10, dexterity: 14, constitution: 14, intelligence: 8, wisdom: 15, charisma: 12 };
+    expect(unmetMulticlass(['Cleric', 'Wizard'], sc)).toEqual(['Wizard needs Intelligence 13']);
+    expect(unmetMulticlass(['Fighter', 'Monk'], sc)).toEqual([]);
+    expect(unmetMulticlass(['Paladin', 'Inker'], sc)).toEqual(['Paladin needs Strength 13 and Charisma 13']);
+  });
+  it("keeps a dwarf's speed in heavy armor without the Strength", () => {
+    const lib = buildLibrary([file('d', `<compendium>
+      <race><name>Dwarf</name><size>M</size><speed>25</speed><trait><name>Speed</name><text>Your speed is not reduced by wearing heavy armor.</text></trait></race>
+      <race><name>Elf</name><size>M</size><speed>30</speed></race>
+      <item><name>Plate</name><type>HA</type><ac>18</ac><strength>15</strength><weight>65</weight></item></compendium>`)]);
+    for (const [race, speed] of [['Dwarf', 25], ['Elf', 20]] as const) {
+      const c = Character.create('D');
+      c.setRace(lookup(lib, 'race', race)!.el);
+      setChildText(c.addItem(lookup(lib, 'item', 'Plate')!.el), 'equipped', '1');
+      expect(deriveSheet(c, emptyAppState(), defaultOptions).speed).toBe(speed);
+    }
+  });
+});
+
+describe('dice as players type them', () => {
+  it('rolls "1d20adv+5" and explains a zero-sided die', async () => {
+    const { roll } = await import('../src/rules/dice');
+    const seq = [3, 17];
+    const r = roll('1d20adv+5', () => seq.shift()!);
+    expect(r.total).toBe(22);
+    expect(roll('1d20 dis + 2', () => 4).total).toBe(6);
+    expect(() => roll('1d0')).toThrow(/at least one side/);
+  });
+});
+
+describe('magic items marked only by "major"/"minor" or their type', () => {
+  it('treats them as magic so they can be attuned', async () => {
+    const { itemView } = await import('../src/model/compendium');
+    const lib = buildLibrary([file('m', `<compendium>
+      <item><name>Ring of Protection</name><detail>major</detail><type>RG</type><text>You gain a +1 bonus to AC and saving throws while wearing this ring.</text></item>
+      <item><name>Signet</name><type>RG</type></item>
+      <item><name>Elixir</name><detail>minor</detail><type>P</type></item>
+      <item><name>Rope</name><type>G</type><detail>Adventuring Gear</detail></item></compendium>`)]);
+    const v = (n: string) => itemView(lookup(lib, 'item', n)!.el);
+    expect([v('Ring of Protection').magic, v('Signet').magic, v('Elixir').magic, v('Rope').magic]).toEqual([true, true, true, false]);
+  });
+});
+
+describe('resources from subclass features', () => {
+  const lib = buildLibrary([file('c', `<compendium>
+    <class><name>Cleric</name><hd>8</hd><proficiency>Wisdom, Charisma</proficiency>
+      <autolevel level="1"><feature><name>Divine Domain</name><text>Choose a domain.</text></feature></autolevel>
+      <autolevel level="1"><feature optional="YES"><name>Divine Domain: Light Domain</name><text>The Light domain.</text></feature></autolevel>
+      <autolevel level="1"><feature optional="YES"><name>Light Domain: Warding Flare</name><text>You can use this feature a number of times equal to your Wisdom modifier (a minimum of once). You regain all expended uses when you finish a long rest.</text></feature></autolevel>
+      <autolevel level="2"><feature><name>Channel Divinity (1/rest)</name><text>Once you use your Channel Divinity, you must finish a short or long rest to use it again.</text></feature></autolevel>
+    </class></compendium>`)]);
+  it('names a subclass resource after the feature and does not repeat Channel Divinity', () => {
+    const c = Character.create('Lumen');
+    c.abilities = { ...c.abilities, wisdom: 16 };
+    const cls = lookup(lib, 'class', 'Cleric')!.el;
+    const ce = applyLevelUp(c, { newClass: cls, hp: { method: 'average' }, subclass: 'Light Domain', choices: ['Divine Domain: Light Domain', 'Light Domain: Warding Flare'] }, () => 1, defaultOptions);
+    applyLevelUp(c, { existing: ce, hp: { method: 'average' }, choices: [] }, () => 1, defaultOptions);
+    const names = deriveSheet(c, emptyAppState(), defaultOptions).counters.map((x) => `${x.name}=${x.value}`);
+    expect(names).toContain('Warding Flare=3');
+    expect(names.filter((n) => n.startsWith('Channel Divinity'))).toEqual(['Channel Divinity=1']);
+  });
+});

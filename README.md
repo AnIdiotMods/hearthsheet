@@ -116,6 +116,17 @@ back them up or move them between devices; the files are the same on every platf
     - Multiclassing into Fighter no longer gives heavy armor.
     - Duplicated characters no longer share their tracking.
     - An older tab left open no longer blocks the app.
+    - Dwarves are no longer slowed by heavy armor.
+    - Healing from 0 hit points clears death saves. Damage at 0 marks a failure, and massive damage
+      marks all three.
+    - Multiclassing warns when a score is below 13.
+    - Level up suggests your highest score under 20 for an Ability Score Improvement instead of Strength.
+    - At level 20 the level-up window only offers to remove a level.
+    - Next turn skips creatures at 0 hit points.
+    - Magic items marked only "major" or "minor" (and all rings, rods and wands) can be attuned.
+    - Resources read from text: no second Channel Divinity. Subclass resources are named after the
+      feature ("Warding Flare"). "Can't use this feature again until…" is now recognised (Hexblade's Curse).
+    - `1d20adv+5` rolls with advantage, and a zero-sided die gets a clear message.
 
 - **New in 0.6:** a **Subclasses** tab in the compendium (pick a class, then read any of its subclasses
   level by level); the **spell points** rule as a per-character switch on the Spells tab (4 points at 1st

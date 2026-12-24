@@ -201,10 +201,10 @@ function FeatureForm({ value, onChange }: { value: FeatureValue; onChange: (v: F
       <p className="muted small">Optional. Modifiers change the sheet while the feature is present, for example “ac +1” (bonus), “strength +2” (ability score), “wisdom save +1” (saving throw), “stealth +2” (skill), “speed +10” or “initiative +5” (bonus). Use PROF or %8 for your proficiency bonus.</p>
       {value.modifiers.map((m, i) => (
         <div key={i} className="row">
-          <select value={m.category} onChange={(e) => setMod(i, { category: e.target.value })}>
+          <select aria-label={`Modifier ${i + 1} kind`} value={m.category} onChange={(e) => setMod(i, { category: e.target.value })}>
             {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
           </select>
-          <input placeholder="ac +1" value={m.text} onChange={(e) => setMod(i, { text: e.target.value })} />
+          <input aria-label={`Modifier ${i + 1}`} placeholder="ac +1" value={m.text} onChange={(e) => setMod(i, { text: e.target.value })} />
           <button className="link danger" onClick={() => onChange({ ...value, modifiers: value.modifiers.filter((_, j) => j !== i) })}>remove</button>
         </div>
       ))}

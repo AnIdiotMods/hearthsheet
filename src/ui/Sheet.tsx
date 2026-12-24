@@ -32,6 +32,7 @@ import { useBackHandler } from './back';
 import { AdjustedStat, adjustmentOf, setAdjustment } from '../model/adjustments';
 import { castingSettings, setCastingSettings } from '../model/casting';
 import { ONCE_PER_REST_LEVEL, SPELL_POINT_COST, canSpend } from '../rules/spellpoints';
+import { unmetMulticlass } from '../rules/multiclass';
 
 
 type Tab = 'main' | 'spells' | 'inventory' | 'features' | 'creatures' | 'notes' | 'xml';
@@ -332,19 +333,38 @@ function Stat({ label, value, title }: { label: string; value: React.ReactNode; 
 function HitPoints({ c, app, max, mutate }: { c: Character; app: AppState; max: number; mutate: Mutate }) {
   const [amount, setAmount] = useState('');
   const n = parseInt(amount, 10);
-  const damage = () => mutate((ch, a) => {
-    let d = n;
-    const t = Math.min(a.hpTemp, d);
-    a.hpTemp -= t;
-    d -= t;
-    ch.hpCurrent = Math.max(0, ch.hpCurrent - d);
-  });
-  const heal = () => mutate((ch) => { ch.hpCurrent = Math.min(max, Math.max(0, ch.hpCurrent) + n); });
+  const { toast } = useApp();
+  // The death-save rules: damage at 0 hit points is a failure; damage that drops you to 0 with at least
+  // your maximum left over kills outright; regaining any hit points clears both counts.
+  const damage = () => {
+    let note = '';
+    mutate((ch, a) => {
+      let d = n;
+      const t = Math.min(a.hpTemp, d);
+      a.hpTemp -= t;
+      d -= t;
+      if (d <= 0) return;
+      if (ch.hpCurrent <= 0) {
+        a.deathSaves = { ...a.deathSaves, failure: Math.min(3, a.deathSaves.failure + 1) };
+        note = 'Damage at 0 hit points: one death save failure marked (two for a critical hit).';
+      } else if (d - ch.hpCurrent >= max) {
+        a.deathSaves = { success: 0, failure: 3 };
+        note = `Massive damage: ${d - ch.hpCurrent} left over is at least the hit point maximum, which is instant death by the rules. Untick the failures if your table plays it differently.`;
+      }
+      ch.hpCurrent = Math.max(0, ch.hpCurrent - d);
+    });
+    if (note) toast(note);
+  };
+  const regain = (ch: Character, a: AppState, hp: number) => {
+    if (ch.hpCurrent <= 0 && hp > 0) a.deathSaves = { success: 0, failure: 0 };
+    ch.hpCurrent = hp;
+  };
+  const heal = () => mutate((ch, a) => regain(ch, a, Math.min(max, Math.max(0, ch.hpCurrent) + n)));
   return (
     <div className="stat hp">
       <span className="label">Hit Points</span>
       <span className="value">
-        <NumberInput className="hp-cur" value={c.hpCurrent} ariaLabel="Current hit points" onChange={(v) => mutate((ch) => { ch.hpCurrent = v; })} />
+        <NumberInput className="hp-cur" value={c.hpCurrent} ariaLabel="Current hit points" onChange={(v) => mutate((ch, a) => regain(ch, a, v))} />
         <span className="muted"> / </span>
         <span title="Edit stored maximum below">{max}</span>
         {app.hpTemp > 0 && <span className="tag">+{app.hpTemp} temp</span>}
@@ -721,8 +741,8 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
   const [choices, setChoices] = useState<string[] | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [asiMode, setAsiMode] = useState<'two' | 'split' | 'feat'>('two');
-  const [asiA, setAsiA] = useState<Ability>('strength');
-  const [asiB, setAsiB] = useState<Ability>('dexterity');
+  const [asiAPick, setAsiA] = useState<Ability | null>(null);
+  const [asiBPick, setAsiB] = useState<Ability | null>(null);
   const [feat, setFeat] = useState('');
   const [optionFeats, setOptionFeats] = useState<OptionItem[]>([]);
   const [expertise, setExpertise] = useState<string[]>([]);
@@ -732,10 +752,17 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
   /** Several levels at once: the class level to reach; each level's choices are shown in turn. */
   const [goal, setGoal] = useState<number | null>(null);
   const sheet = deriveSheet(c, emptyAppState(), options);
-  const resetStep = () => { setSubclass(''); setChoices(null); setOptionFeats([]); setExpertise([]); setExtras(emptyExtras()); setDropped([]); setNewSpells([]); setFeat(''); };
+  // Until the player picks, an Ability Score Improvement goes to the highest scores that +2 (or +1)
+  // keeps at 20 or below, rather than always to Strength.
+  const byScore = [...ABILITIES].sort((a, b) => sheet.scores[b] - sheet.scores[a]);
+  const asiA = asiAPick ?? byScore.find((a) => sheet.scores[a] <= 18) ?? byScore[0];
+  const asiB = asiBPick ?? byScore.find((a) => a !== asiA && sheet.scores[a] <= 19) ?? byScore.find((a) => a !== asiA)!;
+  const resetStep = () => { setAsiA(null); setAsiB(null); setSubclass(''); setChoices(null); setOptionFeats([]); setExpertise([]); setExtras(emptyExtras()); setDropped([]); setNewSpells([]); setFeat(''); };
 
   const existingEl = target.startsWith('existing:') ? existing[+target.split(':')[1]] : undefined;
   const newEl = target.startsWith('new:') ? lib.byKind.class.find((e) => e.name === target.slice(4))?.el : undefined;
+  // Multiclassing prerequisites, for the classes the character has and the new one (scores as on the sheet).
+  const unmetMc = newEl && existing.length ? unmetMulticlass([...existing.map((k) => childText(k, 'name')), childText(newEl, 'name')], sheet.scores) : [];
   const classEl = existingEl ?? newEl;
   const nextLevel = existingEl ? classLevel(existingEl) + 1 : 1;
   const lo = classEl ? levelOptions(classEl, nextLevel, options) : null;
@@ -775,6 +802,7 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
 
   const apply = async () => {
     if (!classEl || c.totalLevel >= 20 || !lo) return;
+    if (newEl && existing.length > 0 && unmetMc.length && !(await confirmOverLimit(`Multiclassing needs a score of 13: ${unmetMc.join('; ')}.`))) return;
     let allowOverMax = false;
     if (asiOver.length) {
       allowOverMax = await confirmOverLimit(`This Ability Score Improvement raises ${asiOver.join(', ')}, above the usual maximum of 20.`);
@@ -822,14 +850,21 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
 
   return (
     <Modal title="Level up" onClose={onClose} wide>
-      {c.totalLevel >= 20 && <p className="danger">This character is already level 20.</p>}
-      <Field label="Class">
+      {c.totalLevel >= 20 && <p className="danger">This character is level 20, the highest level. You can still remove a level.</p>}
+      {c.totalLevel >= 20 && existing.length > 1 && (
+        <Field label="Class">
+          <select value={target} onChange={(e) => setTarget(e.target.value)}>
+            {existing.map((ce, i) => <option key={i} value={`existing:${i}`}>{childText(ce, 'name')} {classLevel(ce)}</option>)}
+          </select>
+        </Field>
+      )}
+      {c.totalLevel < 20 && <Field label="Class">
         <select value={target} onChange={(e) => { setTarget(e.target.value); resetStep(); setGoal(null); }}>
           {existing.map((ce, i) => <option key={i} value={`existing:${i}`}>{childText(ce, 'name')} → {classLevel(ce) + 1}</option>)}
           {lib.byKind.class.filter((e) => !existing.some((ce) => childText(ce, 'name').toLowerCase() === e.name.toLowerCase()))
             .map((e) => <option key={e.name} value={`new:${e.name}`}>{e.name} (new class, multiclass)</option>)}
         </select>
-      </Field>
+      </Field>}
       {classEl && c.totalLevel < 20 && (
         <div className="row wrap">
           <label className="row small">New {lo?.cv.name ?? 'class'} level
@@ -841,8 +876,10 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
             : <span className="muted small">Type a higher level to go up several levels; each level’s choices are shown in turn.</span>}
         </div>
       )}
-      {newEl && existing.length > 0 && <p className="muted small">Multiclassing: check ability score prerequisites. Only the first class grants saving throw proficiencies.</p>}
-      {lo && (
+      {newEl && existing.length > 0 && (unmetMc.length
+        ? <p className="danger small">Multiclassing needs a score of 13: {unmetMc.join('; ')}. You can still take the level. Only the first class grants saving throw proficiencies.</p>
+        : <p className="muted small">Meets the multiclassing prerequisites. Only the first class grants saving throw proficiencies.</p>)}
+      {lo && c.totalLevel < 20 && (
         <>
           {c.totalLevel > 0 && (
             <div className="row">

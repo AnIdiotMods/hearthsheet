@@ -27,6 +27,16 @@ describe('battle tracker', () => {
     expect([b.round, current(b)?.name]).toEqual([1, 'Ogre']);
   });
 
+  it('next turn skips creatures at 0 hit points, but not players', () => {
+    const g = { ...goblin(), hp: 0 };
+    let b = startBattle({ ...newBattle('x'), combatants: [ogre(), { ...fighter(), hp: 0 }, g] });
+    expect(current(b)?.name).toBe('Goblin');
+    b = nextTurn(b);
+    expect(current(b)?.name).toBe('Brakka');
+    b = nextTurn(nextTurn(b));
+    expect([b.round, current(b)?.name]).toEqual([2, 'Brakka']);
+  });
+
   it('conditions with a duration count down at the start of that creature\'s turn', () => {
     const g = { ...goblin(), conditions: [{ name: 'Frightened', rounds: 2 }, { name: 'Prone' }] };
     let b = startBattle({ ...newBattle('x'), combatants: [g, ogre()] });

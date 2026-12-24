@@ -85,7 +85,8 @@ export function usesFromText(text: string): { value: string; min: number; reset:
   const countM = /(?:use (?:this|it|the) (?:feature|trait|ability)|use it|do so|this way|cast (?:it|the spell|this spell)[^.]*?) (once|twice|three times|four times|five times|(\d+) times)/i.exec(t)
     ?? /\b(once|twice|three times|(\d+) times)\b[^.]*?(?:per|until you finish a|before you finish a)/i.exec(t);
   if (countM) return { value: String(countM[2] ? +countM[2] : words[countM[1].toLowerCase()] ?? 1), min: 1, reset };
-  if (/once you (?:use|have used) (?:this|it|the)|can't (?:use|do) (?:it|this|so) again until|must finish a (?:short or long|long|short) rest before you can (?:use|do) (?:it|this|so) again/i.test(t)) {
+  const it = "(?:it|this(?: feature| trait| ability| power)?|so|that)";
+  if (new RegExp(`once you (?:use|have used) (?:this|it|the)|can(?:'|’|no)t (?:use|do) ${it} again|must finish a (?:short or long|long|short) rest before (?:you can )?(?:use|do|using) ${it} again`, 'i').test(t)) {
     return { value: '1', min: 1, reset };
   }
   return null;

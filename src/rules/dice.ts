@@ -72,8 +72,9 @@ export function roll(expression: string, rng: Rng = cryptoRng, label?: string): 
   let expr = expression.trim();
   let adv: 'adv' | 'dis' | null = null;
   // "1d20 adv", "1d20adv" and a sheet formula like "1d20+5adv" (spaces are removed from formulas).
-  const advm = /\s*(adv|advantage|dis|disadvantage)$/i.exec(expr);
-  if (advm) { adv = advm[1].toLowerCase().startsWith('adv') ? 'adv' : 'dis'; expr = expr.slice(0, advm.index); }
+  // Also right after the d20, the way players often type it: "1d20adv+5", "1d20 dis + 3".
+  const advm = /\s*(adv|advantage|dis|disadvantage)$/i.exec(expr) ?? /(?<=d20)\s*(adv|advantage|dis|disadvantage)(?=\s*[+-])/i.exec(expr);
+  if (advm) { adv = advm[1].toLowerCase().startsWith('adv') ? 'adv' : 'dis'; expr = expr.slice(0, advm.index) + expr.slice(advm.index + advm[0].length); }
   if (!isRollable(expr)) throw new Error(`Cannot roll "${expression}"`);
   const terms: (DieTerm | ConstTerm)[] = [];
   let first = true;
@@ -84,7 +85,8 @@ export function roll(expression: string, rng: Rng = cryptoRng, label?: string): 
     if (m[6] !== undefined) { terms.push({ sign, value: +m[6] }); continue; }
     let count = m[2] ? +m[2] : 1;
     const sides = m[3] === '%' ? 100 : +m[3];
-    if (count > 1000 || sides < 1 || sides > 1000) throw new Error('Too many dice');
+    if (sides < 1) throw new Error(`A die needs at least one side ("${expression}")`);
+    if (count > 1000 || sides > 1000) throw new Error('Too many dice: at most 1000 dice of up to 1000 sides');
     let keep = m[4] ? { hi: m[4].toLowerCase() !== 'kl', n: +m[5] } : undefined;
     if (adv && sides === 20 && count === 1 && !keep) { count = 2; keep = { hi: adv === 'adv', n: 1 }; adv = null; }
     const rolls = Array.from({ length: count }, () => rng(sides));

@@ -161,12 +161,26 @@ export function startBattle(b: Battle): Battle {
   return startOfTurn(started);
 }
 
-/** Next creature's turn; after the last one, round + 1. Conditions with a duration count down. */
+/** A creature at 0 hit points is out of the fight; players (death saves) and NPCs still get their turn. */
+function outOfFight(c: Combatant): boolean {
+  return c.kind === 'creature' && c.maxHp > 0 && c.hp <= 0;
+}
+
+/**
+ * Next creature's turn; after the last one, round + 1. Creatures at 0 hit points are skipped.
+ * Conditions with a duration count down.
+ */
 export function nextTurn(b: Battle): Battle {
   const n = b.combatants.length;
   if (!b.started || !n) return b;
-  const wrap = b.turn + 1 >= n;
-  return startOfTurn({ ...b, turn: wrap ? 0 : b.turn + 1, round: wrap ? b.round + 1 : b.round });
+  const order = initiativeOrder(b);
+  let { turn, round } = b;
+  for (let i = 0; i < n; i++) {
+    turn += 1;
+    if (turn >= n) { turn = 0; round += 1; }
+    if (!outOfFight(order[turn])) break;
+  }
+  return startOfTurn({ ...b, turn, round });
 }
 
 export function previousTurn(b: Battle): Battle {
