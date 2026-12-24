@@ -371,15 +371,44 @@ export function homebrewEntries(xml: string): HomebrewEntry[] {
 
 const same = (e: XElement, kind: CreatorKind, name: string) => kindOf(e) === kind && entryName(e).toLowerCase() === name.toLowerCase();
 
-/** Add an entry, or replace the one called `previousName` (or with its own name). Returns the new file text. */
+/**
+ * Would saving `entry` (in place of the one called `previousName`, if editing) overwrite a different
+ * entry of the same kind and name? Then the player should be asked first.
+ */
+export function nameClash(xml: string, entry: XElement, previousName?: string): boolean {
+  const kind = kindOf(entry);
+  if (!kind) return false;
+  const name = entryName(entry);
+  if (previousName !== undefined && previousName.toLowerCase() === name.toLowerCase()) return false;
+  return homebrewEntries(xml).some((x) => x.kind === kind && x.name.toLowerCase() === name.toLowerCase());
+}
+
+/** A name like "Name (copy)", "Name (copy 2)" that no entry of this kind has yet. */
+export function freeName(xml: string, kind: CreatorKind, base: string): string {
+  const taken = new Set(homebrewEntries(xml).filter((x) => x.kind === kind).map((x) => x.name.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) {
+    const alt = /\(copy\)$/i.test(base) ? base.replace(/\)$/, ` ${n})`) : `${base} (${n})`;
+    if (!taken.has(alt.toLowerCase())) return alt;
+  }
+}
+
+/**
+ * Add an entry, or replace the one called `previousName` (or with its own name). Any other entry of
+ * the same kind with the new name is replaced too, so names stay unique (ask with `nameClash` first).
+ * Returns the new file text.
+ */
 export function upsertEntry(xml: string, entry: XElement, previousName?: string): string {
   const { doc } = parseXml(xml || emptyHomebrewXml());
   const kind = kindOf(entry);
   if (!kind) throw new Error(`<${entry.name}> is not something the creator makes`);
   const name = previousName ?? entryName(entry);
-  const i = doc.root.children.findIndex((c) => c.type === 'el' && same(c, kind, name));
+  const newName = entryName(entry);
+  let i = doc.root.children.findIndex((c) => c.type === 'el' && same(c, kind, name));
+  if (i < 0) i = doc.root.children.findIndex((c) => c.type === 'el' && same(c, kind, newName));
   if (i >= 0) doc.root.children[i] = entry;
   else doc.root.children.push(entry);
+  doc.root.children = doc.root.children.filter((c) => c === entry || !(c.type === 'el' && same(c, kind, newName)));
   return serializeXml(doc, { pretty: true });
 }
 

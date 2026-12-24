@@ -5,6 +5,7 @@ import { Character, CharacterRecord } from '../model/character';
 import { defaultOptions, RulesOptions } from '../rules/derive';
 import { naturalD20, roll as rollDice, RollResult } from '../rules/dice';
 import * as db from '../store/db';
+import { setRejectedFilesHandler } from '../platform';
 import srdSample from '../srd/srd-sample.xml?raw';
 import { AppContext, Field, RollChip, useApp } from './common';
 import { CompendiumView } from './CompendiumView';
@@ -20,7 +21,8 @@ import {
   APP_VERSION, BUG_REPORT_URL, CAN_CHECK_UPDATES, DONATE_URL, IS_SINGLE_FILE, LaunchState, UpdateInfo, appDetails, checkForUpdate,
   countLaunch, openExternal,
 } from '../app-info';
-import { HOMEBREW_FILE_NAME, HOMEBREW_ID, CreatorKind, emptyHomebrewXml, removeEntry, upsertEntry } from '../model/homebrew';
+import { characterFileProblem, compendiumFileProblem } from '../model/filecheck';
+import { HOMEBREW_FILE_NAME, HOMEBREW_ID, CreatorKind, emptyHomebrewXml, entryName, kindOf, nameClash, removeEntry, upsertEntry } from '../model/homebrew';
 import type { XElement } from '../xml/xml';
 
 type View = 'characters' | 'campaigns' | 'compendium' | 'rules' | 'creator' | 'dice' | 'settings';
@@ -69,6 +71,9 @@ export function App() {
   const setCookie = (c: CookieState) => { setCookieState(c); db.saveSetting('cookie', c); };
   const clickCookie = () => setCookieState((c) => { const n = { ...c, count: c.count + 1 }; db.saveSetting('cookie', n); return n; });
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => { setRejectedFilesHandler((m) => setError(m)); db.setBlockedHandler((m) => setError(m)); }, []);
+  /** Run an import; a failure (an unreadable file, a full disk) is shown instead of failing silently. */
+  const guarded = (what: string, fn: () => Promise<void>) => () => fn().catch((e) => setError(`Could not import ${what}: ${(e as Error)?.message ?? e}`));
 
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   // Every 10th launch: a gentle donation reminder, until the player says not to show it again.
@@ -163,7 +168,14 @@ export function App() {
   };
   const homebrew = {
     xml: homebrewFile?.xml ?? emptyHomebrewXml(),
-    save: (e: XElement, previousName?: string) => writeHomebrew(upsertEntry(homebrewFile?.xml ?? emptyHomebrewXml(), e, previousName)),
+    /** Save an entry; if another entry already has its name, ask first. Resolves false if cancelled. */
+    save: async (e: XElement, previousName?: string) => {
+      const xml = homebrewFile?.xml ?? emptyHomebrewXml();
+      if (nameClash(xml, e, previousName)
+        && !(await ask(`Your homebrew already has a ${kindOf(e) ?? 'entry'} called “${entryName(e)}”. Replace it with this one?`, { ok: 'Replace', danger: true }))) return false;
+      await writeHomebrew(upsertEntry(xml, e, previousName));
+      return true;
+    },
     remove: (kind: CreatorKind, name: string) => writeHomebrew(removeEntry(homebrewFile?.xml ?? emptyHomebrewXml(), kind, name)),
     exportFile: () => exportText(HOMEBREW_FILE_NAME, homebrewFile?.xml ?? emptyHomebrewXml()),
   };
@@ -194,15 +206,33 @@ export function App() {
   const importCompendiums = async () => {
     const picked = await db.readFiles('.xml,text/xml');
     const added: CompendiumFile[] = [];
+    const replaced: string[] = [];
+    const skipped: string[] = [];
+    const problems: string[] = [];
     for (const p of picked) {
+      const wrong = compendiumFileProblem(p.name, p.text);
+      if (wrong) { problems.push(`${p.name}: ${wrong}`); continue; }
+      if (files.some((x) => x.xml === p.text) || added.some((x) => x.xml === p.text)) { skipped.push(p.name); continue; }
+      const old = files.find((x) => x.id !== HOMEBREW_ID && x.fileName === p.name);
+      if (old && await ask(`${p.name} is already in your compendium. Replace the old copy with this one, or keep both?`, { ok: 'Replace', cancel: 'Keep both' })) {
+        const f: CompendiumFile = { ...old, xml: p.text };
+        await db.putFile(f);
+        setFiles((fs) => fs.map((x) => (x.id === old.id ? f : x)));
+        replaced.push(p.name);
+        continue;
+      }
       const f: CompendiumFile = { id: db.newId(), fileName: p.name, xml: p.text, importedAt: Date.now() + added.length, enabled: true };
       await db.putFile(f);
       added.push(f);
     }
-    if (added.length) {
-      setFiles((fs) => [...fs, ...added]);
-      toast(`Imported ${added.length} file${added.length > 1 ? 's' : ''}`);
-    }
+    if (added.length) setFiles((fs) => [...fs, ...added]);
+    const parts = [
+      added.length ? `Imported ${added.length} file${added.length > 1 ? 's' : ''}` : '',
+      replaced.length ? `replaced ${replaced.join(', ')}` : '',
+      skipped.length ? `${skipped.join(', ')} ${skipped.length > 1 ? 'are' : 'is'} already imported` : '',
+    ].filter(Boolean);
+    if (parts.length) toast(parts.join('; '));
+    if (problems.length) setError(problems.join('\n'));
   };
   const loadSample = async () => {
     const f: CompendiumFile = { id: db.newId(), fileName: 'SRD 5.1 sample.xml', xml: srdSample, importedAt: Date.now(), enabled: true };
@@ -234,6 +264,8 @@ export function App() {
     let count = 0;
     const warnings: string[] = [];
     for (const p of picked) {
+      const wrong = characterFileProblem(p.name, p.text);
+      if (wrong) { warnings.push(`${p.name}: ${wrong}`); continue; }
       try {
         const res = Character.parseAll(p.text);
         warnings.push(...res.warnings.map((w) => `${p.name}: ${w}`));
@@ -257,7 +289,8 @@ export function App() {
   const duplicate = (r: CharacterRecord) => {
     const c = Character.parse(r.xml);
     c.name = `${c.name} (copy)`;
-    saveRecord({ ...newRecord(c, db.newId()), app: r.app });
+    // A deep copy: the sheet changes its tracking state in place, so sharing it would tie the two.
+    saveRecord({ ...newRecord(c, db.newId()), app: structuredClone(r.app) });
   };
 
   const openRecord = records.find((r) => r.id === openId);
@@ -280,11 +313,11 @@ export function App() {
           {view === 'characters' && !openRecord && <div className="mobile-brand"><CookieButton cookie={cookie} onClick={clickCookie} /><span className="brand">Hearthsheet</span></div>}
           {view === 'characters' && (openRecord
             ? <Sheet key={openRecord.id} record={openRecord} onSave={saveRecord} onBack={() => setOpenId(null)} onExport={exportCharacter} />
-            : <CharactersView records={records} onOpen={(r) => setOpenId(r.id)} onCreate={createCharacter} onImport={importCharacters}
+            : <CharactersView records={records} onOpen={(r) => setOpenId(r.id)} onCreate={createCharacter} onImport={guarded('characters', importCharacters)}
                 onExport={exportCharacter} onDelete={deleteCharacter} onDuplicate={duplicate} />)}
           {view === 'campaigns' && <CampaignsView characters={records} />}
           {view === 'rules' && <RulesView />}
-          {view === 'compendium' && <CompendiumView files={files} onImport={importCompendiums} onLoadSample={loadSample} onToggle={toggleFile} onRemove={removeFile} />}
+          {view === 'compendium' && <CompendiumView files={files} onImport={guarded('the compendium file', importCompendiums)} onLoadSample={loadSample} onToggle={toggleFile} onRemove={removeFile} />}
           {view === 'creator' && <CreatorView />}
           {view === 'dice' && <DiceView />}
           {view === 'settings' && <SettingsView options={options} setOptions={setOpt} theme={theme} setTheme={setTheme}

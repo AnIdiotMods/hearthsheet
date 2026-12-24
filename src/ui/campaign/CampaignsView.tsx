@@ -1,5 +1,6 @@
 // The Campaigns tab, for the DM: campaigns shown as squares, each with Players, NPCs, Battle (tracker
 // and battle maps) and Notes. Players and NPCs live inside the campaign, apart from the Characters tab.
+import { characterFileProblem } from '../../model/filecheck';
 import { useEffect, useRef, useState } from 'react';
 import * as db from '../../store/db';
 import {
@@ -57,7 +58,7 @@ export function CampaignsView({ characters }: { characters: CharacterRecord[] })
     } catch (e) { void tell(`Could not export the campaign: ${(e as Error).message}`); }
   };
   const importSome = async () => {
-    const files = await db.readAnyFiles('Hearthsheet campaign', ['zip']);
+    const files = await db.readAnyFiles('Hearthsheet campaign files', ['zip']);
     for (const f of files) {
       try {
         const { campaign, images } = importCampaign(f.data);
@@ -183,6 +184,8 @@ function People({ kind, campaign: c, characters, onChange, onOpen, onExport }: {
     const added: CampaignCharacter[] = [];
     const problems: string[] = [];
     for (const f of files) {
+      const wrong = characterFileProblem(f.name, f.text);
+      if (wrong) { problems.push(`${f.name}: ${wrong}`); continue; }
       try {
         const res = Character.parseAll(f.text);
         for (const ch of res.characters) added.push(newRecord(ch, newId()));
@@ -239,7 +242,7 @@ function People({ kind, campaign: c, characters, onChange, onOpen, onExport }: {
             {characters.map((r) => {
               const s = summarize(r, options);
               return (
-                <li key={r.id} onClick={() => { add([{ ...newRecord(Character.parse(r.xml), newId()), app: { ...emptyAppState(), ...r.app } }]); toast(`Copied ${s.name}`); }}>
+                <li key={r.id} onClick={() => { add([{ ...newRecord(Character.parse(r.xml), newId()), app: { ...emptyAppState(), ...structuredClone(r.app) } }]); toast(`Copied ${s.name}`); }}>
                   <span>{s.name}</span><span className="sr-only">, </span><span className="muted small">{s.line}</span>
                 </li>
               );

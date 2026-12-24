@@ -66,7 +66,8 @@ export function resolveFormula(expr: string, ctx: FormulaContext): string {
 export function roll(expression: string, rng: Rng = cryptoRng, label?: string): RollResult {
   let expr = expression.trim();
   let adv: 'adv' | 'dis' | null = null;
-  const advm = /\s+(adv|advantage|dis|disadvantage)$/i.exec(expr);
+  // "1d20 adv", "1d20adv" and a sheet formula like "1d20+5adv" (spaces are removed from formulas).
+  const advm = /\s*(adv|advantage|dis|disadvantage)$/i.exec(expr);
   if (advm) { adv = advm[1].toLowerCase().startsWith('adv') ? 'adv' : 'dis'; expr = expr.slice(0, advm.index); }
   if (!isRollable(expr)) throw new Error(`Cannot roll "${expression}"`);
   const terms: (DieTerm | ConstTerm)[] = [];
@@ -90,11 +91,13 @@ export function roll(expression: string, rng: Rng = cryptoRng, label?: string): 
     }
     terms.push({ sign, count, sides, keep, rolls, kept });
   }
+  // Advantage asked for but nothing to apply it to (no single d20): say so rather than ignore it.
+  const advNote = adv ? `  (${adv === 'adv' ? 'advantage' : 'disadvantage'} needs a single d20; rolled normally)` : '';
   const total = terms.reduce((s, t) => s + t.sign * ('value' in t ? t.value : t.kept.reduce((a, b) => a + b, 0)), 0);
   const text = terms.map((t, i) => {
     const op = t.sign < 0 ? '- ' : i ? '+ ' : '';
     return op + ('value' in t ? String(t.value) : `[${t.rolls.join(', ')}]${t.keep ? (t.keep.hi ? ' high' : ' low') : ''}`);
-  }).join(' ');
+  }).join(' ') + advNote;
   return { expression: expression.trim(), total, terms, text, label, at: Date.now() };
 }
 

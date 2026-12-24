@@ -2,6 +2,8 @@
 // Pure functions of (character, app state, options); no UI or storage.
 
 import { SpellPoints, spellPointLevel, spellPointsFor } from './spellpoints';
+import { multiclassProficiencies } from './multiclass';
+export { multiclassProficiencies };
 import {
   ABBR, ABILITIES, Ability, ClassFeature, Counter, Modifier, SKILLS, Trait, backgroundView, canonicalSkill, classView,
   isOptionalRule, isSkill, itemView, proficiencyNames, raceView, stripLevelPrefix, traitsOf,
@@ -292,10 +294,13 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
       if (!prev || ct.level >= prev.level) latest.set(ct.name, ct);
     }
     latest.forEach((ct) => counters.push({ ...ct, source }));
-    splitLoose(childText(ce, 'armor') || cv.armor).forEach((a) => prof.armor.add(a));
-    splitLoose(childText(ce, 'weapons') || cv.weapons).forEach((w) => prof.weapons.add(w));
-    splitLoose(childText(ce, 'tools') || cv.tools).forEach((t) => prof.tools.add(t));
-    if (i > 0 && (cv.armor || cv.weapons)) {
+    // A class taken after the first gives only its multiclassing proficiencies.
+    const mc = i > 0 ? multiclassProficiencies(cv.name) : null;
+    // (Characters made before 0.7 store the class's full lists, so the table is used for them too.)
+    splitLoose(mc ? mc.armor : childText(ce, 'armor') || cv.armor).forEach((a) => prof.armor.add(a));
+    splitLoose(mc ? mc.weapons : childText(ce, 'weapons') || cv.weapons).forEach((w) => prof.weapons.add(w));
+    splitLoose(mc ? mc.tools : childText(ce, 'tools') || cv.tools).forEach((t) => prof.tools.add(t));
+    if (i > 0 && !mc && (cv.armor || cv.weapons)) {
       warnings.push(`${cv.name}: multiclass proficiencies are a subset of the class list; review manually`);
     }
   });
@@ -711,3 +716,4 @@ export const averageHp = (hd: number) => Math.floor(hd / 2) + 1;
 
 export const spellNameOf = (s: XElement) => childText(s, 'name');
 export type { ClassFeature };
+

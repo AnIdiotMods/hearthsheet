@@ -9,7 +9,7 @@ import {
 } from '../model/compendium';
 import {
   CREATOR_KINDS, CREATOR_LABEL, CreatorKind, HomebrewEntry, TAG, TEMPLATES, blankEntry, buildSubclass, entryName, homebrewEntries,
-  kindOf, ordinal, parentInfo, subclassParts, trait, validateEntry,
+  freeName, kindOf, ordinal, parentInfo, subclassParts, trait, validateEntry,
 } from '../model/homebrew';
 import { XElement, attr, child, childText, cloneEl, el, elements, parseXml, serializeXml, setAttr, setChildText, textOf } from '../xml/xml';
 import { EntryDetail } from './CompendiumView';
@@ -69,7 +69,7 @@ export function CreatorView() {
                     <button className="link small" onClick={() => setEditing(e)}>edit</button>
                     <button className="link small" onClick={async () => {
                       const copy = cloneEl(e.el);
-                      renameEntry(copy, `${e.name} (copy)`);
+                      renameEntry(copy, freeName(homebrew.xml, e.kind, `${e.name} (copy)`));
                       await homebrew.save(copy);
                       toast(`Made a copy of ${e.name}`);
                     }}>duplicate</button>
@@ -88,7 +88,7 @@ export function CreatorView() {
       {editing && (
         <Modal title={`Edit ${CREATOR_LABEL[editing.kind].toLowerCase()}: ${editing.name}`} onClose={() => setEditing(null)} wide>
           <EntryEditor kind={editing.kind} initial={editing.el} saveLabel="Save changes" onCancel={() => setEditing(null)}
-            onSave={async (e) => { await homebrew.save(e, editing.name); toast(`Saved ${entryName(e)}`); setEditing(null); }} />
+            onSave={async (e) => { if (!await homebrew.save(e, editing.name)) return; toast(`Saved ${entryName(e)}`); setEditing(null); }} />
         </Modal>
       )}
     </div>
@@ -140,7 +140,7 @@ export function CreateFlow({ kind, onClose, onCreated, addLabel }: {
   };
 
   const finish = async (e: XElement) => {
-    if (!onCreated || keep) await homebrew.save(e);
+    if ((!onCreated || keep) && !await homebrew.save(e)) return;
     await onCreated?.(e);
     toast(`${onCreated && !keep ? 'Created' : 'Saved to My homebrew'}: ${entryName(e)}`);
     onClose();

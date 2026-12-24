@@ -40,7 +40,8 @@ export function Sheet({ record, onSave, onBack, onExport }: {
 }) {
   const { options, roll, toast } = useApp();
   const c = useMemo(() => Character.parse(record.xml), [record.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const app = useRef<AppState>(record.app);
+  // Its own copy, so changes in place never reach the stored record (or another record sharing it).
+  const app = useRef<AppState>(structuredClone(record.app));
   const [, bump] = useReducer((x: number) => x + 1, 0);
   const [tab, setTab] = useState<Tab>('main');
   const [levelUp, setLevelUp] = useState(false);

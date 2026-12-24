@@ -61,12 +61,18 @@ export function parseXml(input: string): ParseResult {
   const warnings: string[] = [];
   const src = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
   let pos = 0;
+  // Line numbers for warnings, counted on from the last one asked for (counting from the start each
+  // time made a large file with many stray "&" take minutes).
+  let linePos = 0, lineNo = 1;
   const lineAt = () => {
-    let n = 1;
-    for (let i = 0; i < pos && i < src.length; i++) if (src.charCodeAt(i) === 10) n++;
-    return n;
+    if (pos < linePos) { linePos = 0; lineNo = 1; }
+    const end = Math.min(pos, src.length);
+    for (let i = linePos; i < end; i++) if (src.charCodeAt(i) === 10) lineNo++;
+    linePos = end;
+    return lineNo;
   };
-  const warn = (m: string) => { if (warnings.length < 500) warnings.push(m); };
+  const MAX_WARNINGS = 500;
+  const warn = (m: string) => { if (warnings.length < MAX_WARNINGS) warnings.push(m); };
 
   const prolog: XNode[] = [];
   const epilog: XNode[] = [];

@@ -20,7 +20,8 @@ export interface Ctx {
   homebrew: {
     xml: string;
     /** Add an entry, or replace the one named `previousName`. */
-    save: (e: XElement, previousName?: string) => Promise<void>;
+    /** Resolves false when the player cancels replacing an entry with the same name. */
+    save: (e: XElement, previousName?: string) => Promise<boolean>;
     remove: (kind: CreatorKind, name: string) => Promise<void>;
     exportFile: () => void;
   };

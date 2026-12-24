@@ -58,6 +58,8 @@ export const entryKey = (kind: string, name: string) => `${kind}:${name.trim().t
  */
 export function buildLibrary(files: CompendiumFile[]): Library {
   const lib: Library = { entries: new Map(), byKind: emptyByKind(), others: [], warnings: [] };
+  /** Class additions without a hit die (subclass files), kept so a replaced class keeps them. */
+  const classExtensions = new Map<string, XElement[]>();
   for (const f of files) {
     if (!f.enabled) continue;
     const sameName = new Map<string, string[]>();
@@ -77,8 +79,24 @@ export function buildLibrary(files: CompendiumFile[]): Library {
       }
       let key = entryKey(kind, name);
       const prev = lib.entries.get(key);
-      if (!prev) { lib.entries.set(key, { kind, name, el: e, fileId: f.id }); continue; }
+      if (!prev) {
+        if (kind === 'class' && !child(e, 'hd')) classExtensions.set(key, [e]);
+        lib.entries.set(key, { kind, name, el: e, fileId: f.id });
+        continue;
+      }
       if (kind === 'class') {
+        if (child(e, 'hd') && child(prev.el, 'hd') && prev.fileId !== f.id) {
+          // Two whole classes with one name from different files: the later file's class replaces
+          // the earlier one, keeping any subclasses that were added to it from other files.
+          if (canonicalText(e) !== canonicalText(prev.el)) {
+            const prevFile = files.find((x) => x.id === prev.fileId)?.fileName ?? '?';
+            lib.warnings.push({ fileId: f.id, message: `class "${name}" replaces the copy from ${prevFile}` });
+          }
+          const added = classExtensions.get(key) ?? [];
+          lib.entries.set(key, { kind, name, el: added.reduce(mergeClass, cloneEl(e)), fileId: f.id });
+          continue;
+        }
+        if (!child(e, 'hd')) classExtensions.set(key, [...(classExtensions.get(key) ?? []), e]);
         lib.entries.set(key, { kind, name, el: mergeClass(prev.el, e), fileId: child(e, 'hd') ? f.id : prev.fileId });
         continue;
       }
@@ -167,7 +185,14 @@ function mergeClass(a: XElement, b: XElement): XElement {
   const base = child(a, 'hd') || !child(b, 'hd') ? a : b;
   const extra = base === a ? b : a;
   const merged = cloneEl(base);
-  for (const al of elements(extra, 'autolevel')) merged.children.push(cloneEl(al));
+  // The same level block twice (the same file imported twice, or a subclass in two files) is added once.
+  const have = new Set(elements(merged, 'autolevel').map(canonicalText));
+  for (const al of elements(extra, 'autolevel')) {
+    const t = canonicalText(al);
+    if (have.has(t)) continue;
+    have.add(t);
+    merged.children.push(cloneEl(al));
+  }
   // Scalar fields missing from the base but present in the extension (rare).
   for (const c of elements(extra)) {
     if (c.name !== 'autolevel' && c.name !== 'name' && !child(merged, c.name)) merged.children.push(cloneEl(c));

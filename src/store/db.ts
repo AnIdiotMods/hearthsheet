@@ -11,6 +11,10 @@ const DB_NAME = 'hearthsheet';
 const VERSION = 3;
 
 let dbp: Promise<IDBDatabase> | null = null;
+let onBlocked: (message: string) => void = () => {};
+/** Where to say that another tab with an older version is holding the data (the load waits for it). */
+export function setBlockedHandler(fn: (message: string) => void) { onBlocked = fn; }
+
 function open(): Promise<IDBDatabase> {
   if (!dbp) {
     dbp = new Promise((resolve, reject) => {
@@ -25,8 +29,16 @@ function open(): Promise<IDBDatabase> {
           if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      // An older copy of Hearthsheet open in another tab or window keeps the data at its version;
+      // this one waits until it is closed, and says so instead of loading forever.
+      req.onblocked = () => onBlocked('Hearthsheet is open in another tab or window with an older version, so your data can’t be updated yet. Close the other one; this window then loads by itself.');
+      req.onsuccess = () => {
+        const db = req.result;
+        // A newer version opened elsewhere: let it update the data, and start again on the next use.
+        db.onversionchange = () => { db.close(); dbp = null; };
+        resolve(db);
+      };
+      req.onerror = () => { dbp = null; reject(req.error); };
     });
   }
   return dbp;

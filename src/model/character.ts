@@ -23,6 +23,7 @@
 // range, magic, attuned, prerequisite) carry data the compiled format has no
 // known home for; other apps ignore unknown elements.
 
+import { multiclassProficiencies } from '../rules/multiclass';
 import {
   XElement, XDocument, appendChild, child, childText, childTexts, cloneEl, el, elements, parseXml, removeChild,
   serializeXml, setChildText, textOf,
@@ -194,7 +195,13 @@ export class Character {
     if (old) this.remove(old);
     if (src) this.insert(backgroundFromCompendium(src));
   }
-  addClass(src: XElement): XElement { return this.insert(classFromCompendium(src)); }
+  addClass(src: XElement): XElement {
+    const c = classFromCompendium(src);
+    // A second (or later) class gives only its multiclassing proficiencies.
+    const mc = this.classes.length ? multiclassProficiencies(classView(src).name) : null;
+    if (mc) for (const k of ['armor', 'weapons', 'tools'] as const) setChildText(c, k, mc[k]);
+    return this.insert(c);
+  }
   addItem(src: XElement, quantity = 1): XElement { return this.insert(itemFromCompendium(src, quantity)); }
   addFeat(src: XElement): XElement { return this.insert(featFromCompendium(src)); }
   addCreature(e: XElement): XElement { return this.insert(e); }
