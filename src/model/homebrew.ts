@@ -12,6 +12,8 @@ import { ABILITIES, Ability, classView, stripLevelPrefix, textsOf } from './comp
 import { XElement, attr, child, childText, el, elements, parseXml, serializeXml } from '../xml/xml';
 
 export const HOMEBREW_ID = 'homebrew';
+import { trackerDef, trackerProblems } from './tracker';
+
 export const HOMEBREW_FILE_NAME = 'My homebrew.xml';
 
 export const CREATOR_KINDS = ['class', 'subclass', 'race', 'spell', 'feat', 'background', 'item', 'monster', 'tracker'] as const;
@@ -267,12 +269,8 @@ export const TEMPLATES: Record<CreatorKind, Template[]> = {
       ]),
     },
   ],
-  tracker: [
-    {
-      id: 'formula', label: 'Ability-based pool', description: 'Points equal to 4 × your Charisma modifier + your level, refilled on a long rest.',
-      make: ({ name }) => node('tracker', [t('name', name), t('max', '4*CHA+LVL'), t('reset', 'L'), el('text')]),
-    },
-  ],
+  // Trackers are made from scratch: the form has every setting.
+  tracker: [],
 };
 
 /** The bare minimum for creating something from scratch. */
@@ -290,7 +288,7 @@ export function blankEntry(kind: CreatorKind, ctx: TemplateContext): XElement {
     case 'feat': return node('feat', [t('name', name), el('text')]);
     case 'background': return node('background', [t('name', name), el('proficiency')]);
     case 'item': return node('item', [t('name', name), t('type', 'G'), t('weight', 0), t('value', 0), el('text')]);
-    case 'tracker': return node('tracker', [t('name', name), t('max', 'PROF'), t('reset', 'L'), el('text')]);
+    case 'tracker': return node('tracker', [t('name', name), el('max'), el('reset')]);
     case 'monster': return node('monster', [t('name', name), t('size', 'M'), t('type', ''), t('ac', 10), t('hp', '1'), t('speed', 'walk 30 ft.'),
       ...ABILITIES.map((a) => t(a.slice(0, 3), 10)), t('passive', 10), t('cr', '0')]);
   }
@@ -435,5 +433,6 @@ export function validateEntry(e: XElement): string[] {
   if (!entryName(e).trim()) problems.push('Give it a name.');
   if (kind === 'subclass' && !childText(e, 'name').trim()) problems.push('Choose the class this subclass belongs to.');
   if (kind === 'class' && !/^\d+$/.test(childText(e, 'hd').replace(/^d/i, ''))) problems.push('The hit die must be a number such as 8 or d8.');
+  if (kind === 'tracker') problems.push(...trackerProblems(trackerDef(e)).filter((p) => p !== 'Give it a name.'));
   return problems;
 }

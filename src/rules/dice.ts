@@ -58,8 +58,13 @@ export function resolveFormula(expr: string, ctx: FormulaContext): string {
   if (ctx.weaponDamage) s = s.replace(/\b1[wo]\b/gi, ctx.weaponDamage);
   // "(1d4+1)+(1d4+1)" → drop the parentheses; "+-3" → "-3".
   s = s.replace(/[()]/g, '').replace(/\+-/g, '-').replace(/--/g, '+');
-  // "2*3" style multiplication of constants only.
-  s = s.replace(/(\d+)\*(\d+)/g, (_, a, b) => String(+a * +b));
+  // "2*3" style multiplication of constants only, negative ones included ("4*-1" from 4*CHA with Charisma 8),
+  // and chains ("2*3*4"); then tidy the signs again ("2+4*-1" → "2+-4" → "2-4").
+  for (let before = ''; before !== s;) {
+    before = s;
+    s = s.replace(/(\d+)\*([+-]?\d+)(?![d\d])/g, (_, a, b) => String(+a * +b));
+  }
+  s = s.replace(/\+-/g, '-').replace(/--/g, '+').replace(/-\+/g, '-');
   return s;
 }
 

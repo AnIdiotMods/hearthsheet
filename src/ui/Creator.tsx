@@ -12,6 +12,8 @@ import {
   freeName, kindOf, ordinal, parentInfo, subclassParts, trait, validateEntry,
 } from '../model/homebrew';
 import { XElement, attr, child, childText, cloneEl, el, elements, parseXml, serializeXml, setAttr, setChildText, textOf } from '../xml/xml';
+import { ON_REST_LABEL, RESET_LABEL, trackerDef, updateTracker } from '../model/tracker';
+import { TrackerFields } from './Trackers';
 import { EntryDetail } from './CompendiumView';
 import { Field, Modal, TextInput, useApp } from './common';
 import { ask } from './dialogs';
@@ -27,7 +29,7 @@ const KIND_HINT: Record<CreatorKind, string> = {
   background: 'Skill proficiencies and background features.',
   item: 'Weapons, armor, magic items and gear, with damage, AC and bonuses.',
   monster: 'Stat blocks for monsters, companions and NPCs, with traits and actions.',
-  tracker: 'A tracker with a maximum and a refill rule (e.g. 4×CHA + level) that any character can add on the Abilities & Skills tab.',
+  tracker: 'A counter you design: any maximum (a number, a formula such as 4×CHA + level, or none), a lowest value, how it starts and what a rest does. Any character can add it on the Abilities & Skills tab.',
 };
 
 // ---------------------------------------------------------------- the Creator tab
@@ -122,7 +124,8 @@ export function CreateFlow({ kind, onClose, onCreated, addLabel }: {
   const classes = lib.byKind.class.filter((e) => child(e.el, 'hd'));
   const [parent, setParent] = useState(classes[0]?.name ?? '');
   const [copyOf, setCopyOf] = useState('');
-  const [draft, setDraft] = useState<XElement | null>(null);
+  // Trackers have nothing to start from: the form opens straight away.
+  const [draft, setDraft] = useState<XElement | null>(() => (kind === 'tracker' ? blankEntry('tracker', { name: '' }) : null));
   const [keep, setKeep] = useState(true);
   const libKind = LIB_KIND[kind];
   const copyList = kind === 'subclass' || !libKind ? [] : lib.byKind[libKind].filter((e) => kind !== 'class' || child(e.el, 'hd'));
@@ -298,11 +301,6 @@ const FIELDS: Partial<Record<CreatorKind, FieldDef[]>> = {
     { k: 'conditionImmune', label: 'Condition immunities' }, { k: 'senses', label: 'Senses' }, { k: 'passive', label: 'Passive Perception', type: 'number' },
     { k: 'languages', label: 'Languages' }, { k: 'cr', label: 'Challenge rating', type: 'select', options: Object.fromEntries(CR.map((c) => [c, c])) },
   ],
-  tracker: [
-    { k: 'name', label: 'Name' },
-    { k: 'max', label: 'Maximum', hint: 'A number or a formula: PROF, LVL, STR, DEX, CON, INT, WIS, CHA, SPELL, e.g. 4*CHA+LVL' },
-    { k: 'reset', label: 'Refills on', type: 'select', options: { S: 'Short or long rest', L: 'Long rest', '': 'Manual' } },
-  ],
   class: [
     { k: 'name', label: 'Name' }, { k: 'hd', label: 'Hit die', type: 'select', options: { 6: 'd6', 8: 'd8', 10: 'd10', 12: 'd12' } },
     { k: 'numSkills', label: 'Number of skills to choose', type: 'number' },
@@ -315,12 +313,13 @@ const BLOCKS: Partial<Record<CreatorKind, { tag: string; label: string; attack?:
   background: [{ tag: 'trait', label: 'Features and traits' }],
   monster: [{ tag: 'trait', label: 'Traits' }, { tag: 'action', label: 'Actions', attack: true }, { tag: 'reaction', label: 'Reactions' }, { tag: 'legendary', label: 'Legendary actions', attack: true }],
 };
-const HAS_TEXT: CreatorKind[] = ['spell', 'feat', 'item', 'tracker'];
+const HAS_TEXT: CreatorKind[] = ['spell', 'feat', 'item'];
 const HAS_MODIFIERS: CreatorKind[] = ['feat', 'item', 'race', 'background'];
 const HAS_ROLLS: CreatorKind[] = ['spell', 'item', 'feat'];
 
 function KindForm({ kind, e, change }: { kind: CreatorKind; e: XElement; change: Change }) {
   if (kind === 'subclass') return <SubclassForm e={e} change={change} />;
+  if (kind === 'tracker') return <TrackerFields d={trackerDef(e)} onChange={(d) => change(() => updateTracker(e, d))} />;
   return (
     <div className="kind-form">
       <div className="grid2">{(FIELDS[kind] ?? []).map((f) => <SimpleField key={f.k} f={f} e={e} change={change} />)}</div>
@@ -798,12 +797,16 @@ function SubclassForm({ e, change }: { e: XElement; change: Change }) {
 }
 
 function TrackerPreview({ e }: { e: XElement }) {
-  const reset = childText(e, 'reset');
+  const d = trackerDef(e);
+  const rest = d.reset ? `${RESET_LABEL[d.reset].toLowerCase()}: ${ON_REST_LABEL[d.onRest ?? 'full'].toLowerCase()}${d.onRest === 'amount' ? ` (${d.regain || '0'})` : ''}` : 'never (changed by hand)';
   return (
     <div>
-      <h3>{childText(e, 'name') || 'Tracker'}</h3>
-      <p><b>Maximum:</b> {childText(e, 'max') || '0'} · <b>Refills on:</b> {reset === 'S' ? 'a short or long rest' : reset === 'L' ? 'a long rest' : 'manual'}</p>
-      {elements(e, 'text').map((t, i) => <p key={i}>{textOf(t)}</p>)}
+      <h3>{d.name || 'Tracker'}</h3>
+      <p>
+        <b>Maximum:</b> {d.max || 'none'} · <b>Lowest:</b> {d.min || '0'} · <b>Starts:</b> {d.start === 'empty' ? 'empty' : 'full'}<br />
+        <b>Changes on</b> {rest}
+      </p>
+      {d.text?.split('\n').map((line, i) => <p key={i}>{line}</p>)}
     </div>
   );
 }

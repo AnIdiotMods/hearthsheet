@@ -96,7 +96,10 @@ back them up or move them between devices; the files are the same on every platf
       their own uses.
     - Per level: new spells to learn.
     - Traits and feats can have uses.
-    - New **Tracker** presets (e.g. Comics Writing = 4×CHA + level) that any character can add.
+    - New **Tracker** type, made from scratch with every setting: a maximum (a number, a formula such as
+      4×CHA + level, or none), a lowest value, whether it starts full or empty, the rest it changes on and
+      what that rest does (refill, regain an amount, or go back to the lowest value), and a description.
+      Any character can add it, and the sheet's own trackers have the same settings.
   - **Campaigns:** "Are you the DM?". If you are, the campaign gets a **DM Screen** where you can pin
     notes, trackers, dice rolls, pictures, campaign notes and the party's numbers at a glance.
   - **Safer imports:**
@@ -108,6 +111,7 @@ back them up or move them between devices; the files are the same on every platf
     - Fixed a freeze on files with stray "&".
     - Fixed "%" in file paths.
     - `1d20adv` now rolls with advantage.
+    - Formulas such as `4*CHA` now work when the modifier is negative.
     - Multiclassing into Fighter no longer gives heavy armor.
     - Duplicated characters no longer share their tracking.
     - An older tab left open no longer blocks the app.
@@ -153,8 +157,9 @@ back them up or move them between devices; the files are the same on every platf
   choices; a built-in OpenDyslexic font (SIL Open Font License) or your own imported fonts; text size
   from 80% to 140%.
 - **Trackers:** custom counters on the Abilities & Skills page (luck points, ki, arrows, charges, …)
-  with a maximum that can be a number or a formula (`PROF`, `1+CHA`, `LVL`, `2*PROF`) and that
-  refill on a short rest, a long rest, or only by hand.
+  with a maximum that can be a number, a formula (`PROF`, `1+CHA`, `LVL`, `2*PROF`) or none, a lowest
+  value, a start (full or empty), and a short or long rest that refills them, gives back an amount or
+  sets them back to the lowest value (or none: changed by hand).
 - **Class options:** Eldritch Invocations, Pact Boons, Metamagic, Fighting Styles, Battle Master
   maneuvers, Arcane Shots, Runes, Elemental Disciplines, Artificer infusions and similar lists
   (including homebrew ones) are offered whenever the class grants them, at level up, at character

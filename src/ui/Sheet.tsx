@@ -94,7 +94,7 @@ export function Sheet({ record, onSave, onBack, onExport }: {
   const shortRest = () => mutate((_, a) => {
     for (const ct of s.counters) if (/^s/i.test(ct.reset)) delete a.countersUsed[ct.name];
     a.pactUsed = 0;
-    restTrackers(c.trackers, 'short');
+    restTrackers(c.trackers, 'short', s.formula);
     toast('Short rest: short-rest resources restored. Spend hit dice from the Hit Dice panel.');
   });
   const longRest = () => mutate((ch, a) => {
@@ -108,7 +108,7 @@ export function Sheet({ record, onSave, onBack, onExport }: {
     a.deathSaves = { success: 0, failure: 0 };
     a.exhaustion = Math.max(0, a.exhaustion - 1);
     for (const cr of ch.creatures) { setHpCurrent(cr, hpMaxOf(cr)); setHpTemp(cr, 0); }
-    restTrackers(ch.trackers, 'long');
+    restTrackers(ch.trackers, 'long', s.formula);
     let regain = Math.max(1, Math.floor(s.level / 2));
     for (const ce of ch.classes) {
       const missing = classLevel(ce) - hdCurrent(ce);
