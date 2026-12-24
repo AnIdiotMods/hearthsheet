@@ -835,7 +835,7 @@ function LevelUpModal({ c, onClose, mutate }: { c: Character; onClose: () => voi
       {classEl && c.totalLevel < 20 && (
         <div className="row wrap">
           <label className="row small">New {lo?.cv.name ?? 'class'} level
-            <NumberInput className="qty" value={lastLevel} min={nextLevel} max={20 - c.totalLevel + (nextLevel - 1)} ariaLabel="New class level"
+            <NumberInput className="qty" value={lastLevel} min={nextLevel} max={20 - c.totalLevel + (nextLevel - 1)} ariaLabel={`New ${lo?.cv.name ?? "class"} level`}
               onChange={(n) => setGoal(Math.max(nextLevel, n))} />
           </label>
           {lastLevel > nextLevel
@@ -1009,7 +1009,7 @@ function ChangeOriginModal({ c, onClose, mutate }: { c: Character; onClose: () =
       }
       if (bg !== currentBg) ch.setBackground(lib.byKind.background.find((e) => e.name === bg)?.el ?? null);
     });
-    toast('Changed. Check the Main and Features tabs for anything the old choice gave.');
+    toast('Changed. Check the Abilities & Skills and Features tabs for anything the old choice gave.');
     onClose();
   };
   const raceNames = [...new Set([...(currentRace ? [currentRace] : []), ...lib.byKind.race.map((e) => e.name)])];

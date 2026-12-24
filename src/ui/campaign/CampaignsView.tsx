@@ -13,9 +13,10 @@ import { NewCharacter, newRecord, summarize } from '../CharactersView';
 import { Sheet } from '../Sheet';
 import { Img, addImages, forgetImage } from '../images';
 import { BattleTab } from './Battle';
+import { DmScreen } from './DmScreen';
 
-type Sub = 'players' | 'npcs' | 'battle' | 'notes';
-const SUB_LABEL: Record<Sub, string> = { players: 'Players', npcs: 'NPCs', battle: 'Battle', notes: 'Notes' };
+type Sub = 'screen' | 'players' | 'npcs' | 'battle' | 'notes';
+const SUB_LABEL: Record<Sub, string> = { screen: 'DM Screen', players: 'Players', npcs: 'NPCs', battle: 'Battle', notes: 'Notes' };
 
 export function CampaignsView({ characters }: { characters: CharacterRecord[] }) {
   const { toast } = useApp();
@@ -38,8 +39,8 @@ export function CampaignsView({ characters }: { characters: CharacterRecord[] })
     const cur = latest.current.find((x) => x.id === id);
     if (cur) save(fn(cur));
   };
-  const create = (name: string) => {
-    const c = newCampaign(name.trim() || 'New campaign');
+  const create = (name: string, dm: boolean) => {
+    const c = { ...newCampaign(name.trim() || 'New campaign'), dm };
     save(c);
     setOpenId(c.id);
   };
@@ -95,8 +96,31 @@ export function CampaignsView({ characters }: { characters: CharacterRecord[] })
           </div>
         ))}
       </div>
-      {naming && <NamePrompt title="New campaign" label="Campaign name" ok="Create" onClose={() => setNaming(false)} onOk={(n) => { setNaming(false); create(n); }} />}
+      {naming && <NewCampaignPrompt onClose={() => setNaming(false)} onOk={(n, dm) => { setNaming(false); create(n, dm); }} />}
     </div>
+  );
+}
+
+function NewCampaignPrompt({ onOk, onClose }: { onOk: (name: string, dm: boolean) => void; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const [dm, setDm] = useState(true);
+  return (
+    <Modal title="New campaign" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onOk(name.trim(), dm); }}>
+        <label className="field"><span>Campaign name</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <div className="field"><span>Are you the DM?</span>
+          <div className="row">
+            <label className="radio"><input type="radio" checked={dm} onChange={() => setDm(true)} /> Yes, add a DM Screen</label>
+            <label className="radio"><input type="radio" checked={!dm} onChange={() => setDm(false)} /> No, I'm a player</label>
+          </div>
+        </div>
+        <p className="muted small">You can change this later in the campaign.</p>
+        <footer className="modal-actions">
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={!name.trim()}>Create</button>
+        </footer>
+      </form>
+    </Modal>
   );
 }
 
@@ -123,7 +147,7 @@ function CampaignView({ campaign: c, characters, onChange, onBack, onExport, onD
 }) {
   const { exportText } = useApp();
   const exportXml = (r: CharacterRecord) => { const ch = Character.parse(r.xml); exportText(`${db.safeFileName(ch.name)}.xml`, ch.serialize()); };
-  const [sub, setSub] = useState<Sub>('players');
+  const [sub, setSub] = useState<Sub>(c.dm ? 'screen' : 'players');
   const [sheet, setSheet] = useState<{ kind: 'players' | 'npcs'; id: string } | null>(null);
   const update: CampaignUpdate = (p) => onChange((cur) => ({ ...cur, ...(typeof p === 'function' ? p(cur) : p) }));
   const setCover = async () => {
@@ -148,6 +172,9 @@ function CampaignView({ campaign: c, characters, onChange, onBack, onExport, onD
           <div className="muted">{[`${c.players.length} player${c.players.length === 1 ? '' : 's'}`, `${c.npcs.length} NPC${c.npcs.length === 1 ? '' : 's'}`, `${c.maps.length} map${c.maps.length === 1 ? '' : 's'}`].join(' · ')}</div>
         </div>
         <div className="row">
+          <label className="check small" title="Shows the DM Screen, where you can pin notes, trackers, rolls, pictures and the party's numbers">
+            <input type="checkbox" checked={!!c.dm} onChange={(e) => { update({ dm: e.target.checked }); setSub(e.target.checked ? 'screen' : sub === 'screen' ? 'players' : sub); }} /> I am the DM
+          </label>
           <button onClick={setCover}>{c.cover ? 'Change picture…' : 'Add picture…'}</button>
           <button onClick={onExport}>Export</button>
           <button className="danger" onClick={onDelete}>Delete</button>
@@ -156,8 +183,9 @@ function CampaignView({ campaign: c, characters, onChange, onBack, onExport, onD
       <textarea className="campaign-description" rows={2} placeholder="What is this campaign about? (setting, party, next session…)" aria-label="Campaign description"
         value={c.description} onChange={(e) => update({ description: e.target.value })} />
       <nav className="tabs">
-        {(Object.keys(SUB_LABEL) as Sub[]).map((s) => <button key={s} className={sub === s ? 'active' : ''} onClick={() => setSub(s)}>{SUB_LABEL[s]}</button>)}
+        {(Object.keys(SUB_LABEL) as Sub[]).filter((s) => s !== 'screen' || c.dm).map((s) => <button key={s} className={sub === s ? 'active' : ''} onClick={() => setSub(s)}>{SUB_LABEL[s]}</button>)}
       </nav>
+      {sub === 'screen' && c.dm && <DmScreen campaign={c} update={update} />}
       {sub === 'players' && <People kind="players" campaign={c} characters={characters} onExport={exportXml} onChange={(fn) => update((cur) => ({ players: fn(cur.players) }))} onOpen={(id) => setSheet({ kind: 'players', id })} />}
       {sub === 'npcs' && <People kind="npcs" campaign={c} characters={characters} onExport={exportXml} onChange={(fn) => update((cur) => ({ npcs: fn(cur.npcs) }))} onOpen={(id) => setSheet({ kind: 'npcs', id })} />}
       {sub === 'battle' && <BattleTab campaign={c} update={update} />}

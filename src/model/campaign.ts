@@ -74,10 +74,26 @@ export interface CampaignNote { id: string; title: string; text: string; updated
 export interface NoteBox { id: string; label: string; color: string; notes: CampaignNote[] }
 export interface GalleryImage { id: string; image: string; kind: 'map' | 'art'; caption: string; subcaption: string; addedAt: number }
 
+/**
+ * Something pinned to the DM Screen: a note, a counter, a dice roll, a picture from the campaign,
+ * a campaign note, or the party's numbers at a glance.
+ */
+export type ScreenPin =
+  | { id: string; kind: 'note'; title: string; text: string }
+  | { id: string; kind: 'tracker'; title: string; value: number; max: number }
+  | { id: string; kind: 'roll'; title: string; expr: string }
+  | { id: string; kind: 'picture'; title: string; galleryId: string }
+  | { id: string; kind: 'campaignNote'; title: string; noteId: string }
+  | { id: string; kind: 'party'; title: string };
+export type ScreenPinKind = ScreenPin['kind'];
+
 export interface Campaign {
   id: string;
   name: string;
   description: string;
+  /** The user runs this campaign: shows the DM Screen. */
+  dm?: boolean;
+  screen: ScreenPin[];
   cover?: string;
   players: CampaignCharacter[];
   npcs: CampaignCharacter[];
@@ -99,7 +115,7 @@ export const newId = uid;
 
 export function newCampaign(name: string): Campaign {
   const now = Date.now();
-  return { id: uid(), name, description: '', players: [], npcs: [], battles: [], maps: [], pieces: [], gallery: [], notes: [], boxes: [], createdAt: now, updatedAt: now };
+  return { id: uid(), name, description: '', screen: [], players: [], npcs: [], battles: [], maps: [], pieces: [], gallery: [], notes: [], boxes: [], createdAt: now, updatedAt: now };
 }
 
 /** Fills in anything an older or hand-edited campaign file lacks. */
@@ -110,6 +126,7 @@ export function normalizeCampaign(c: Partial<Campaign> & { id: string; name: str
     players: c.players ?? [], npcs: c.npcs ?? [], battles: (c.battles ?? []).map((b) => ({ ...newBattle(b.name), ...b })),
     maps: (c.maps ?? []).map((m) => ({ ...newMap(m.name), ...m })), pieces: c.pieces ?? [], gallery: c.gallery ?? [],
     notes: c.notes ?? [], boxes: (c.boxes ?? []).map((b) => ({ ...b, notes: b.notes ?? [] })),
+    screen: Array.isArray(c.screen) ? c.screen.filter((p) => p && typeof p.id === 'string' && typeof p.kind === 'string') : [],
   };
 }
 
@@ -322,4 +339,32 @@ export function importCampaign(data: Uint8Array): { campaign: Campaign; images: 
     },
     images,
   };
+}
+
+// ---------------------------------------------------------------- DM Screen
+
+export const PIN_LABEL: Record<ScreenPinKind, string> = {
+  note: 'Note', tracker: 'Tracker', roll: 'Dice roll', picture: 'Picture', campaignNote: 'Campaign note', party: 'Party at a glance',
+};
+
+export function newPin(kind: ScreenPinKind, title: string, ref = ''): ScreenPin {
+  const id = uid();
+  switch (kind) {
+    case 'note': return { id, kind, title, text: '' };
+    case 'tracker': return { id, kind, title, value: 0, max: 0 };
+    case 'roll': return { id, kind, title, expr: ref || '1d20' };
+    case 'picture': return { id, kind, title, galleryId: ref };
+    case 'campaignNote': return { id, kind, title, noteId: ref };
+    case 'party': return { id, kind, title };
+  }
+}
+
+/** Move a pin one place up (-1) or down (+1). */
+export function movePin(pins: ScreenPin[], id: string, by: -1 | 1): ScreenPin[] {
+  const i = pins.findIndex((p) => p.id === id);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= pins.length) return pins;
+  const next = [...pins];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
 }

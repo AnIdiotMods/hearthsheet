@@ -90,3 +90,27 @@ export function usesFromText(text: string): { value: string; min: number; reset:
   }
   return null;
 }
+
+/**
+ * Armor and weapon proficiencies a feature's text gives ("you gain proficiency with medium armor,
+ * shields, and martial weapons", "you are proficient with longswords and shortbows").
+ */
+export function proficienciesFromText(text: string): { armor: string[]; weapons: string[] } {
+  const out = { armor: [] as string[], weapons: [] as string[] };
+  const t = text.replace(/\s+/g, ' ');
+  for (const m of t.matchAll(/(?:gain|have|are) proficien(?:cy|t) (?:with|in) ([^.;:]+)/gi)) {
+    // Not "if you already have proficiency with ...", "you aren't proficient with ...".
+    const before = t.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0);
+    if (/\b(?:if|unless|already|not|n['’]t|lack|creature|target|ally)\b[^.]*$/i.test(before)) continue;
+    // Stop at the first clause that is not part of the list ("..., and martial weapons if ...").
+    const list = m[1].split(/\b(?:if|while|when|that|which|of your choice)\b/i)[0];
+    for (const raw of list.split(/,|\band\b/)) {
+      const w = raw.trim().replace(/^(?:with|in)\s+/i, '').replace(/^(?:the|all|any)\s+/i, '').replace(/[)(]/g, '').trim();
+      // A choice ("two martial weapons", "one type of ...") or a reference ("these weapons") is not a proficiency yet.
+      if (!w || w.length > 40 || /^(?:one|two|three|four|a|an|\d+|these|those|this|that|such)\b/i.test(w)) continue;
+      if (/\b(light|medium|heavy) armor\b|^armor$|^shields?$/i.test(w)) out.armor.push(w.replace(/^shield$/i, 'shields'));
+      else if (/weapons?\b|bows?\b|swords?\b|axes?\b|crossbows?\b|hammers?\b|maces?\b|spears?\b|daggers?\b|rapiers?\b|scimitars?\b|whips?\b|tridents?\b|lances?\b|picks?\b|flails?\b|glaives?\b|halberds?\b|clubs?\b|javelins?\b|slings?\b|darts?\b|staffs?\b|quarterstaffs?\b/i.test(w)) out.weapons.push(w);
+    }
+  }
+  return out;
+}

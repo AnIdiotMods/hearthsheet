@@ -17,7 +17,7 @@ import { Field, Modal, TextInput, useApp } from './common';
 import { ask } from './dialogs';
 
 const pretty = (e: XElement) => serializeXml({ prolog: [], root: e, epilog: [] }, { pretty: true }).replace(/^<\?xml[^>]*>\s*/, '');
-const LIB_KIND: Record<CreatorKind, Kind> = { class: 'class', subclass: 'class', race: 'race', spell: 'spell', feat: 'feat', background: 'background', item: 'item', monster: 'monster' };
+const LIB_KIND: Record<CreatorKind, Kind | null> = { class: 'class', subclass: 'class', race: 'race', spell: 'spell', feat: 'feat', background: 'background', item: 'item', monster: 'monster', tracker: null };
 const KIND_HINT: Record<CreatorKind, string> = {
   class: 'Hit die, proficiencies, and features, spell slots and Ability Score Improvements for levels 1 to 20.',
   subclass: 'Features for an existing class (yours or from a compendium), at the levels it grants subclass features.',
@@ -27,6 +27,7 @@ const KIND_HINT: Record<CreatorKind, string> = {
   background: 'Skill proficiencies and background features.',
   item: 'Weapons, armor, magic items and gear, with damage, AC and bonuses.',
   monster: 'Stat blocks for monsters, companions and NPCs, with traits and actions.',
+  tracker: 'A tracker with a maximum and a refill rule (e.g. 4×CHA + level) that any character can add on the Abilities & Skills tab.',
 };
 
 // ---------------------------------------------------------------- the Creator tab
@@ -60,7 +61,7 @@ export function CreatorView() {
         {!entries.length && <p className="muted small">Nothing yet. Pick something to make above.</p>}
         {CREATOR_KINDS.filter((k) => entries.some((e) => e.kind === k)).map((k) => (
           <div key={k} className="homebrew-group">
-            <h4>{{ class: 'Classes', subclass: 'Subclasses', race: 'Races', spell: 'Spells', feat: 'Feats', background: 'Backgrounds', item: 'Items', monster: 'Creatures' }[k]}</h4>
+            <h4>{{ class: 'Classes', subclass: 'Subclasses', race: 'Races', spell: 'Spells', feat: 'Feats', background: 'Backgrounds', item: 'Items', monster: 'Creatures', tracker: 'Trackers' }[k]}</h4>
             <ul className="homebrew-list">
               {entries.filter((e) => e.kind === k).map((e) => (
                 <li key={`${k}:${e.name}`}>
@@ -123,7 +124,8 @@ export function CreateFlow({ kind, onClose, onCreated, addLabel }: {
   const [copyOf, setCopyOf] = useState('');
   const [draft, setDraft] = useState<XElement | null>(null);
   const [keep, setKeep] = useState(true);
-  const copyList = kind === 'subclass' ? [] : lib.byKind[LIB_KIND[kind]].filter((e) => kind !== 'class' || child(e.el, 'hd'));
+  const libKind = LIB_KIND[kind];
+  const copyList = kind === 'subclass' || !libKind ? [] : lib.byKind[libKind].filter((e) => kind !== 'class' || child(e.el, 'hd'));
 
   const begin = () => {
     const parentEl = classes.find((c) => c.name === parent)?.el;
@@ -239,7 +241,7 @@ export function EntryEditor({ kind, initial, onSave, onCancel, saveLabel = 'Save
         <button className={mode === 'xml' ? 'active' : ''} onClick={toXml}>XML</button>
       </nav>
       {mode === 'form' && <KindForm kind={kind} e={work} change={change} />}
-      {mode === 'preview' && <div className="detail-pane"><EntryDetail entry={{ kind: LIB_KIND[kind], name: entryName(work), el: work, fileId: '' }} /></div>}
+      {mode === 'preview' && <div className="detail-pane">{LIB_KIND[kind] ? <EntryDetail entry={{ kind: LIB_KIND[kind]!, name: entryName(work), el: work, fileId: '' }} /> : <TrackerPreview e={work} />}</div>}
       {mode === 'xml' && (
         <>
           <p className="muted small">The entry in the community compendium format. Edit freely; it is checked when you leave this tab or save.</p>
@@ -296,6 +298,11 @@ const FIELDS: Partial<Record<CreatorKind, FieldDef[]>> = {
     { k: 'conditionImmune', label: 'Condition immunities' }, { k: 'senses', label: 'Senses' }, { k: 'passive', label: 'Passive Perception', type: 'number' },
     { k: 'languages', label: 'Languages' }, { k: 'cr', label: 'Challenge rating', type: 'select', options: Object.fromEntries(CR.map((c) => [c, c])) },
   ],
+  tracker: [
+    { k: 'name', label: 'Name' },
+    { k: 'max', label: 'Maximum', hint: 'A number or a formula: PROF, LVL, STR, DEX, CON, INT, WIS, CHA, SPELL, e.g. 4*CHA+LVL' },
+    { k: 'reset', label: 'Refills on', type: 'select', options: { S: 'Short or long rest', L: 'Long rest', '': 'Manual' } },
+  ],
   class: [
     { k: 'name', label: 'Name' }, { k: 'hd', label: 'Hit die', type: 'select', options: { 6: 'd6', 8: 'd8', 10: 'd10', 12: 'd12' } },
     { k: 'numSkills', label: 'Number of skills to choose', type: 'number' },
@@ -308,7 +315,7 @@ const BLOCKS: Partial<Record<CreatorKind, { tag: string; label: string; attack?:
   background: [{ tag: 'trait', label: 'Features and traits' }],
   monster: [{ tag: 'trait', label: 'Traits' }, { tag: 'action', label: 'Actions', attack: true }, { tag: 'reaction', label: 'Reactions' }, { tag: 'legendary', label: 'Legendary actions', attack: true }],
 };
-const HAS_TEXT: CreatorKind[] = ['spell', 'feat', 'item'];
+const HAS_TEXT: CreatorKind[] = ['spell', 'feat', 'item', 'tracker'];
 const HAS_MODIFIERS: CreatorKind[] = ['feat', 'item', 'race', 'background'];
 const HAS_ROLLS: CreatorKind[] = ['spell', 'item', 'feat'];
 
@@ -786,6 +793,17 @@ function SubclassForm({ e, change }: { e: XElement; change: Change }) {
         ))}
         <button className="small" onClick={() => rebuild({ features: [...p.features, { level: info?.levels.find((L) => !p.features.some((f) => f.level === L)) ?? p.introLevel, name: 'New feature', text: '' }] })}>Add feature</button>
       </div>
+    </div>
+  );
+}
+
+function TrackerPreview({ e }: { e: XElement }) {
+  const reset = childText(e, 'reset');
+  return (
+    <div>
+      <h3>{childText(e, 'name') || 'Tracker'}</h3>
+      <p><b>Maximum:</b> {childText(e, 'max') || '0'} · <b>Refills on:</b> {reset === 'S' ? 'a short or long rest' : reset === 'L' ? 'a long rest' : 'manual'}</p>
+      {elements(e, 'text').map((t, i) => <p key={i}>{textOf(t)}</p>)}
     </div>
   );
 }

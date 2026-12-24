@@ -23,12 +23,12 @@ version and links to it; install it over the old one.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| Windows 10/11 | `Hearthsheet_0.6.0_x64-setup.exe` | Installs for the current user. Uses the Edge WebView2 runtime (built into Windows 11; downloaded if missing). |
+| Windows 10/11 | `Hearthsheet_0.7.0_x64-setup.exe` | Installs for the current user. Uses the Edge WebView2 runtime (built into Windows 11; downloaded if missing). |
 | macOS 11+ | `.dmg` (universal: Apple silicon and Intel) | Built by GitHub Actions on macOS. |
 | Linux | `.AppImage`, `.deb`, `.rpm` | AppImage runs anywhere; `.deb` for Debian/Ubuntu, `.rpm` for Fedora/openSUSE. |
 | Android 7+ | `.apk` (sideload) or `.aab` (Play Store) | Allow installing from your browser or file manager when asked. |
 | iOS / iPadOS 15+ | TestFlight / App Store | Needs an Apple Developer account; built by GitHub Actions. |
-| Any browser | `Hearthsheet_0.6.0.html` | The whole app in one file, with no install. See [The single HTML file](#the-single-html-file). |
+| Any browser | `Hearthsheet_0.7.0.html` | The whole app in one file, with no install. See [The single HTML file](#the-single-html-file). |
 
 ### The single HTML file
 
@@ -74,7 +74,43 @@ automatically once they are added as repository secrets).
 Data is stored locally on each device (the app's own storage). Export characters and compendiums to
 back them up or move them between devices; the files are the same on every platform.
 
-## Features (v0.6)
+## Features (v0.7)
+
+- **New in 0.7:**
+  - **Level up several levels at once:** type the new level and each level's choices are shown in turn.
+  - **Character creation:** Race, Class and Background tabs show their descriptions, so you don't have
+    to go back to the Compendium.
+  - **Change race or background** after creation (the "change" link under the name).
+  - **Custom attacks** on the Abilities & Skills tab.
+  - **Features that use another ability are applied from their text:** Hex Warrior and Battle Ready for
+    weapons, Rakish Audacity for initiative, "AC equals 10 + …" without armor, and skills checked with
+    another ability. So are proficiencies a feature gives.
+  - **Resources read from feature text:** "once … until you finish a long rest", "a number of times equal
+    to your Charisma modifier" and so on now appear under Resources.
+  - **Ability scores up to 100** when typed in.
+  - **Spell points:** the once-per-rest limit for 6th level and higher is now an option, off by default.
+  - **Creator:**
+    - Classes: saving throws and skills to pick from, armor and weapon ticks, names with spaces.
+    - Per feature: uses per rest (a number or a formula), a list of options to choose from that can be
+      changed on level up or after a long rest (fighting styles, for example), and spells it gives with
+      their own uses.
+    - Per level: new spells to learn.
+    - Traits and feats can have uses.
+    - New **Tracker** presets (e.g. Comics Writing = 4×CHA + level) that any character can add.
+  - **Campaigns:** "Are you the DM?". If you are, the campaign gets a **DM Screen** where you can pin
+    notes, trackers, dice rolls, pictures, campaign notes and the party's numbers at a glance.
+  - **Safer imports:**
+    - Files of the wrong type are refused.
+    - Importing the same file twice no longer doubles it.
+    - Homebrew with a name that's already used asks before replacing.
+    - Files that aren't UTF-8 are read correctly.
+  - **Fixes:**
+    - Fixed a freeze on files with stray "&".
+    - Fixed "%" in file paths.
+    - `1d20adv` now rolls with advantage.
+    - Multiclassing into Fighter no longer gives heavy armor.
+    - Duplicated characters no longer share their tracking.
+    - An older tab left open no longer blocks the app.
 
 - **New in 0.6:** a **Subclasses** tab in the compendium (pick a class, then read any of its subclasses
   level by level); the **spell points** rule as a per-character switch on the Spells tab (4 points at 1st

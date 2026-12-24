@@ -523,6 +523,24 @@ button.primary.danger-fill { background: var(--danger); border-color: var(--dang
 .picture-view img { max-width: 100%; max-height: 75vh; display: block; margin: 0 auto; }
 .note-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .note textarea { width: 100%; }
+/* DM Screen: pinned cards in a grid, the same panels as the rest of the campaign. */
+.dm-screen > .row { margin-bottom: 8px; }
+.dm-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.dm-pin > .row:first-child { gap: 6px; }
+.dm-pin > .row:first-child > span { flex: none; }
+.dm-pin { margin: 0; border-left: 4px solid var(--accent); }
+.dm-pin .note-title { font-weight: 600; flex: 1 1 auto; width: auto; min-width: 0; border-color: transparent; background: transparent; }
+.dm-pin .note-title:hover, .dm-pin .note-title:focus { border-color: var(--line); }
+.dm-pin textarea { width: 100%; margin-top: 6px; }
+.dm-pin-party { grid-column: span 2; }
+@media (max-width: 700px) { .dm-pin-party { grid-column: auto; } }
+.dm-picture { margin: 6px 0 0; }
+.dm-picture img { width: 100%; max-height: 320px; object-fit: contain; border-radius: 8px; background: var(--chip); }
+.party-glance { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 14px; }
+.party-glance th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; }
+.party-glance th, .party-glance td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.creator-tabs { margin-bottom: 10px; flex-wrap: wrap; }
+.creator-description { max-height: 60vh; overflow: auto; }
 .note-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 8px; }
 /* A box is a card with its own color along the left edge; its label edits like the sheet's name. */
 .note-box { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 14px; box-shadow: var(--shadow); }

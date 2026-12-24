@@ -10,7 +10,7 @@ import {
 } from '../model/compendium';
 import { sumExpression } from '../model/creature';
 import { attackDef } from '../model/attacks';
-import { findReplacements, usesFromText } from './replacements';
+import { findReplacements, proficienciesFromText, usesFromText } from './replacements';
 import {
   AppState, Character, chosenSubclasses, classFeats, classHitDie, classLevel, classSlots,
   classSpellAbility, containerCarried, hasEmbeddedProgression, hdCurrent, isAttuned, isEquipped, itemQuantity,
@@ -636,6 +636,12 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   } : null;
 
   // ---- attacks
+  // Proficiencies given in a feature's text (Hex Warrior: "proficiency with medium armor, shields, and martial weapons").
+  for (const f of features) {
+    const p = proficienciesFromText(f.text);
+    p.armor.forEach((a) => prof.armor.add(a));
+    p.weapons.forEach((w) => prof.weapons.add(w));
+  }
   const weaponProfText = [...prof.weapons].join(', ').toLowerCase();
   const isProficient = (name: string, props: string[]) => {
     const martial = props.includes('M');

@@ -100,3 +100,12 @@ describe('changing race', () => {
   });
 });
 
+
+describe('proficiencies in feature text', () => {
+  it('reads armor and weapons', async () => {
+    const { proficienciesFromText } = await import('../src/rules/replacements');
+    expect(proficienciesFromText('At 1st level, you gain proficiency with medium armor, shields, and martial weapons.')).toEqual({ armor: ['medium armor', 'shields'], weapons: ['martial weapons'] });
+    expect(proficienciesFromText('You have proficiency with the longsword, shortsword, shortbow, and longbow.').weapons).toEqual(['longsword', 'shortsword', 'shortbow', 'longbow']);
+    expect(proficienciesFromText('You gain proficiency in the Insight skill.')).toEqual({ armor: [], weapons: [] });
+  });
+});

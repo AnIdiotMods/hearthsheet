@@ -6,8 +6,8 @@ import {
 } from '../model/tracker';
 import { Sheet as SheetData } from '../rules/derive';
 import { resolveFormula } from '../rules/dice';
-import { XElement } from '../xml/xml';
-import { Field, Modal, Mutate, NumberInput } from './common';
+import { XElement, childText } from '../xml/xml';
+import { Field, Modal, Mutate, NumberInput, useApp } from './common';
 import { ask } from './dialogs';
 
 const PIP_LIMIT = 12;
@@ -77,10 +77,24 @@ function TrackerEditor({ initial, preview, isNew, onClose, onSave, onRemove }: {
   onClose: () => void; onSave: (d: TrackerDef) => void; onRemove?: () => void;
 }) {
   const [d, setD] = useState(initial);
+  const { lib } = useApp();
+  // Preset trackers from the homebrew Creator (or any compendium file with <tracker> entries).
+  const presets = isNew ? lib.others.map((o) => o.el).filter((e) => e.name === 'tracker' && childText(e, 'name')) : [];
   const resolved = preview(d.max);
   const ok = /^[+-]?\d+([+-]\d+)*$/.test(resolved.replace(/\s+/g, ''));
   return (
     <Modal title={isNew ? 'Add tracker' : `Edit ${initial.name}`} onClose={onClose}>
+      {presets.length > 0 && (
+        <Field label="Start from a preset">
+          <select value="" onChange={(e) => {
+            const p = presets[+e.target.value];
+            if (p) setD({ name: childText(p, 'name'), max: childText(p, 'max') || '0', reset: (['S', 'L'].includes(childText(p, 'reset')) ? childText(p, 'reset') : '') as TrackerReset });
+          }}>
+            <option value="">Choose a preset…</option>
+            {presets.map((p, i) => <option key={i} value={i}>{childText(p, 'name')} ({childText(p, 'max')})</option>)}
+          </select>
+        </Field>
+      )}
       <Field label="Name"><input autoFocus value={d.name} placeholder="Luck points" onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
       <Field label="Maximum">
         <input value={d.max} placeholder="3" onChange={(e) => setD({ ...d, max: e.target.value })} />
