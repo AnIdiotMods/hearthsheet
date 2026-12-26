@@ -2,7 +2,25 @@
 
 Ready-to-install builds of [Hearthsheet](https://github.com/AnIdiotMods/hearthsheet). The source code is on the `main` branch.
 
-## 0.7.0 (latest)
+## 0.7.1 (latest)
+
+New in 0.7.1: **custom abilities work like the standard six.** Add one (say, Soul) with "Add ability…" on the Abilities & Skills tab, and it can be a class's **spellcasting ability** (save DC, spell attack and prepared spells; pick it with "edit" on the Spells tab, or name it in a homebrew class in the Creator), the ability of a **custom attack**, the target of **modifiers** ("soul +2", "soul 18", "soul save +1", "soul modifier +1"), and a word in **formulas** (1d8+SOUL damage, a 4×SOUL+LVL tracker). Everything else is as in 0.7.0, below. Every download is also on the [release page](https://github.com/AnIdiotMods/hearthsheet/releases/tag/v0.7.1).
+
+| System | Download | Notes |
+| --- | --- | --- |
+| Windows 10/11 | [Hearthsheet_0.7.1_x64-setup.exe](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_x64-setup.exe) | Installs for your user only, over 0.7.0, 0.6.0 or 0.5.0, keeping your data. 0.6.0 and 0.7.0 also offer this update themselves. |
+| Windows (IT / managed installs) | [Hearthsheet_0.7.1_x64_en-US.msi](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_x64_en-US.msi) | For deploying with Group Policy or Intune. |
+| Linux (any) | [Hearthsheet_0.7.1_amd64.AppImage](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_amd64.AppImage) | Make it executable, then run it. Updates itself. |
+| Debian / Ubuntu | [Hearthsheet_0.7.1_amd64.deb](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_amd64.deb) | |
+| Fedora / openSUSE | [Hearthsheet-0.7.1-1.x86_64.rpm](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet-0.7.1-1.x86_64.rpm) | |
+| macOS 11+ (Apple silicon and Intel) | [Hearthsheet_0.7.1_universal.dmg](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_universal.dmg) | Open it and drag Hearthsheet to Applications (replace the old one). 0.6.0 and 0.7.0 also offer this update themselves. The app alone: [Hearthsheet_0.7.1_macOS.app.tar.gz](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_macOS.app.tar.gz). First open: see Installing below. |
+| iPhone / iPad (iOS 15+) | [Hearthsheet_0.7.1_iOS-unsigned.ipa](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_iOS-unsigned.ipa) | Install with a sideloading tool; see Installing below. |
+| Any browser, no install | [Hearthsheet_0.7.1.html](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1.html) | The whole app in one file (right-click the link and choose **Save link as**). Open it in Chrome or Edge; it works offline, compendium included. Your data stays in that browser and is tied to where the file is: keep it in one folder, and export your characters and compendiums to move them. See [The single HTML file](https://github.com/AnIdiotMods/hearthsheet#the-single-html-file). |
+| Android 7+ | [Hearthsheet_0.7.1_android.apk](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_android.apk) | Signed with the same key as 0.6.0 and 0.7.0, so it installs over them and keeps your data. (Coming from 0.5.0 or earlier, see the 0.6.0 note below.) The [.aab](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/Hearthsheet_0.7.1_android.aab) is for the Play Store. |
+
+Checksums: [SHA256SUMS.txt](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.1/SHA256SUMS.txt).
+
+## 0.7.0 (previous)
 
 New in 0.7.0: **level up several levels at once** (each level's choices in turn); **Race, Class and Background descriptions** while creating a character; **change race or background** later; **custom attacks**; features that use another ability (Hex Warrior, Rakish Audacity, "AC equals 10 + …") and uses written only in a feature's text ("once … until you finish a long rest") are **applied from their description**; ability scores up to 100; **spell points** can cast any level while points remain. The **Creator** makes classes with saving throws, skills, uses, swappable options and spells per level, and **Trackers** from scratch (a formula such as 4×CHA + level, a lowest value, what a rest does). **Campaigns** ask "Are you the DM?" and give the DM a **DM Screen** to pin notes, trackers, rolls, pictures and the party's numbers. Imports refuse the wrong kind of file, and a full test of every class, subclass, race, feat and item fixed many rules details (death saves, multiclassing requirements, dwarves in heavy armor, magic items that can be attuned, and more). Every download is also on the [release page](https://github.com/AnIdiotMods/hearthsheet/releases/tag/v0.7.0).
 
@@ -20,7 +38,7 @@ New in 0.7.0: **level up several levels at once** (each level's choices in turn)
 
 Checksums: [SHA256SUMS.txt](https://github.com/AnIdiotMods/hearthsheet/raw/builds/0.7.0/SHA256SUMS.txt).
 
-## 0.6.0 (previous)
+## 0.6.0
 
 New in 0.6.0: **updates install themselves** on Windows, macOS and Linux (the app checks when it starts, or from Settings → Updates, installs over itself, restarts and keeps your data; phones show the new version with a download link). A **Subclasses** tab in the compendium, the **spell points** rule (a switch on each character's Spells tab), and magic items whose bonus is only in their name or description now count (**+2 Studded Leather Armor**, +1 Shield, +1 weapons, spellcasting foci, Ring and Cloak of Protection, Gauntlets of Ogre Power and more). Settings has **Donate on Ko-fi** and **Report a bug**. Every download is also on the [release page](https://github.com/AnIdiotMods/hearthsheet/releases/tag/v0.6.0).
 
