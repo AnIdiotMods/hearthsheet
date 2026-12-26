@@ -262,9 +262,11 @@ function SpellcastingEditor({ ce, sheet, onClose, mutate }: { ce: XElement; shee
     <Modal title={`${name} spellcasting`} onClose={onClose}>
       <div className="grid2">
         <Field label="Spellcasting ability">
-          <select value={cur.ability ?? ''} onChange={(e) => save({ ability: (e.target.value || null) as Ability | null })} aria-label="Spellcasting ability">
+          <select value={cur.customAbility ? (sc?.abilityKey.startsWith('custom:') ? sc.abilityKey : '') : cur.ability ?? ''} aria-label="Spellcasting ability"
+            onChange={(e) => { const v = e.target.value; save(v.startsWith('custom:') ? { ability: null, customAbility: v } : { ability: (v || null) as Ability | null, customAbility: null }); }}>
             <option value="">(class default)</option>
             {ABILITIES.map((a) => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)} ({signed(sheet.mods[a])})</option>)}
+            {sheet.customAbilities.map((x) => <option key={x.key} value={x.key}>{x.name} ({signed(x.mod)})</option>)}
           </select>
         </Field>
         <Field label="Bonus to spell save DC">
@@ -283,12 +285,15 @@ function SpellcastingEditor({ ce, sheet, onClose, mutate }: { ce: XElement; shee
         </Field>
         <label className="check"><input type="checkbox" checked={cur.enabled} onChange={(e) => save({ enabled: e.target.checked })} /> Show as a spellcaster even without spell slots</label>
       </div>
+      {!sheet.customAbilities.length && <p className="muted small">To cast with a custom stat such as Soul, add it with “Add ability…” on the Abilities &amp; Skills tab first.</p>}
       {sc
-        ? <p>Now: <b>{ABBR[sc.ability]}</b> · save DC <b>{sc.dc}</b> · spell attack <b>{signed(sc.attack)}</b> · {sc.limit.mode === 'prepared' ? 'prepared' : 'known'} <b>{sc.limit.count}{sc.limit.max !== null ? ` / ${sc.limit.max}` : ''}</b> · cantrips <b>{sc.limit.cantrips} / {sc.cantrips}</b></p>
+        ? <p>Now: <b>{sc.abilityLabel}</b> · save DC <b>{sc.dc}</b> · spell attack <b>{signed(sc.attack)}</b> · {sc.limit.mode === 'prepared' ? 'prepared' : 'known'} <b>{sc.limit.count}{sc.limit.max !== null ? ` / ${sc.limit.max}` : ''}</b> · cantrips <b>{sc.limit.cantrips} / {sc.cantrips}</b></p>
         : <p className="muted">{name} has no spell slots, so it is not shown as a spellcaster. Tick the box above, or set cantrips known, to show it.</p>}
-      <p className="muted small">Stored on the class in the character file. The ability uses the standard field; the bonuses and limits are Hearthsheet additions that other apps ignore.</p>
+      <p className="muted small">Stored on the class in the character file. {cur.customAbility
+        ? 'A custom ability, the bonuses and the limits are Hearthsheet additions; other apps use the class’s usual ability.'
+        : 'The ability uses the standard field; the bonuses and limits are Hearthsheet additions that other apps ignore.'}</p>
       <footer className="modal-actions">
-        <button onClick={() => mutate(() => setCastingSettings(ce, { ability: cur.ability, dcBonus: 0, attackBonus: 0, spellsMax: null, cantripsMax: null, enabled: false }))}>Reset bonuses and limits</button>
+        <button onClick={() => mutate(() => setCastingSettings(ce, { ability: cur.ability, customAbility: cur.customAbility, dcBonus: 0, attackBonus: 0, spellsMax: null, cantripsMax: null, enabled: false }))}>Reset bonuses and limits</button>
         <span className="spacer" />
         <button className="primary" onClick={onClose}>Done</button>
       </footer>
@@ -455,7 +460,7 @@ function SpellsTab({ c, app, sheet, mutate, rollF }: { c: Character; app: AppSta
         <div className="row wrap">
           {sheet.spellcasting.map((sc) => (
             <div key={sc.className} className="caster">
-              <b>{sc.className}</b> <span className="muted">({ABBR[sc.ability]})</span>
+              <b>{sc.className}</b> <span className="muted">({sc.abilityLabel})</span>
               <span>Save DC <b>{sc.dc}</b></span>
               <span>Attack <RollChip expr={`1d20${signed(sc.attack)}`} label={`${sc.className} spell attack`}>{signed(sc.attack)}</RollChip></span>
               {sc.cantrips > 0 && <Count label="Cantrips" have={sc.limit.cantrips} max={sc.cantrips} title="Cantrips known, from the class table" />}

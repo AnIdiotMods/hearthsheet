@@ -362,6 +362,8 @@ export function classFromCompendium(src: XElement): XElement {
     c.children.push(out);
   }
   if (cv.spellAbility) c.children.push(el('spellAbility', String(abilityIndex(cv.spellAbility))));
+  // A homebrew class that casts with a custom stat ("Soul"): kept by name, matched to the character's custom ability.
+  else if (cv.spellAbilityName) c.children.push(el('spellAbilityCustom', cv.spellAbilityName));
   if (cv.slotsReset) c.children.push(el('slotsReset', cv.slotsReset));
   return c;
 }

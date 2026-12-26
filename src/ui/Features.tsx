@@ -198,7 +198,7 @@ function FeatureForm({ value, onChange }: { value: FeatureValue; onChange: (v: F
       <Field label="Name"><input autoFocus value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} /></Field>
       <Field label="Description"><textarea rows={8} value={value.text} onChange={(e) => onChange({ ...value, text: e.target.value })} /></Field>
       <h3>Modifiers</h3>
-      <p className="muted small">Optional. Modifiers change the sheet while the feature is present, for example “ac +1” (bonus), “strength +2” (ability score), “wisdom save +1” (saving throw), “stealth +2” (skill), “speed +10” or “initiative +5” (bonus). Use PROF or %8 for your proficiency bonus.</p>
+      <p className="muted small">Optional. Modifiers change the sheet while the feature is present, for example “ac +1” (bonus), “strength +2” (ability score), “wisdom save +1” (saving throw), “stealth +2” (skill), “speed +10” or “initiative +5” (bonus). Use PROF or %8 for your proficiency bonus. Custom abilities work the same way: “soul +2” (ability score), “soul save +1”, “soul modifier +1”.</p>
       {value.modifiers.map((m, i) => (
         <div key={i} className="row">
           <select aria-label={`Modifier ${i + 1} kind`} value={m.category} onChange={(e) => setMod(i, { category: e.target.value })}>

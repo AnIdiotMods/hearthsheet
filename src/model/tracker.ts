@@ -14,7 +14,7 @@
 // This is a Hearthsheet extension; other apps are expected to ignore it.
 
 import { XElement, childText, el, elements, setChildText, textOf } from '../xml/xml';
-import { FormulaContext, resolveFormula } from '../rules/dice';
+import { FORMULA_WORDS, FormulaContext, resolveFormula } from '../rules/dice';
 import { sumExpression } from './creature';
 
 export const TRACKER_TAG = 'tracker';
@@ -123,8 +123,12 @@ export function restTrackers(trackers: XElement[], rest: 'short' | 'long', ctx: 
 export const formulaOk = (raw: string, preview: (f: string) => string) =>
   !raw.trim() || /^[+-]?\d+([+-]\d+)*$/.test(preview(raw).replace(/\s+/g, ''));
 
-/** Formulas checked without a character (the Creator): every number is 0. */
-export const checkWithoutCharacter = (f: string) => resolveFormula(f, { abilityMods: [0, 0, 0, 0, 0, 0], spellMod: 0, prof: 0, level: 0, hpCurrent: 0 });
+/** Formulas checked without a character (the Creator): every number is 0, and any other word in capitals
+ *  ("SOUL") is taken as a custom stat. */
+export const checkWithoutCharacter = (f: string) => resolveFormula(
+  f.replace(/\b[A-Z][A-Z0-9_]+\b/g, (t) => (FORMULA_WORDS.has(t) || /^D\d+$/.test(t) ? t : '0')),
+  { abilityMods: [0, 0, 0, 0, 0, 0], spellMod: 0, prof: 0, level: 0, hpCurrent: 0 },
+);
 
 /** Problems that stop a tracker from working, in plain words (empty when it is fine). */
 export function trackerProblems(d: TrackerDef, preview: (f: string) => string = checkWithoutCharacter): string[] {

@@ -320,6 +320,9 @@ export function parseModifier(e: XElement): Modifier | null {
   } else if (canonicalSkill(target)) {
     category = 'skill';
     target = canonicalSkill(target)!.toLowerCase();
+  } else if (['ability score', 'ability modifier', 'saving throw'].includes(category) && !BONUS_ALIASES[target]) {
+    // A custom stat ("soul +2" as an ability score, "soul 18" to set it): the sheet matches it by name.
+    target = target.replace(/ (score|save|saving throws?|modifier)$/, '');
   } else {
     target = BONUS_ALIASES[target] ?? target;
     if (category !== 'bonus' && category !== 'other') category = 'bonus';
@@ -564,6 +567,8 @@ export function classView(e: XElement) {
     tools: childText(e, 'tools'),
     wealth: childText(e, 'wealth'),
     spellAbility: parseAbility(childText(e, 'spellAbility')),
+    /** The spellcasting ability as written: a custom stat's name ("Soul") when it is not a standard one. */
+    spellAbilityName: childText(e, 'spellAbility').trim(),
     slotsReset: childText(e, 'slotsReset'),
     features, slots, counters, asiLevels, spellChoices,
     subclasses, subclassLevels, subclassLabel: subclassLabel || 'Subclass', variants,

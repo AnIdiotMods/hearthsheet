@@ -263,7 +263,12 @@ export function EntryEditor({ kind, initial, onSave, onCancel, saveLabel = 'Save
 }
 
 type Change = (fn: () => void) => void;
-type FieldDef = { k: string; label: string; type?: 'text' | 'number' | 'select' | 'check'; options?: Record<string, string>; hint?: string };
+type FieldDef = {
+  k: string; label: string; type?: 'text' | 'number' | 'select' | 'check'; options?: Record<string, string>; hint?: string;
+  /** A select that also takes a typed value: the label of its "other" choice (a custom stat such as Soul). */
+  other?: string;
+};
+const OTHER = '\u0000other';
 
 const LEVELS: Record<string, string> = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), i ? `${ordinal(i)} level` : 'Cantrip']));
 const CR = ['0', '1/8', '1/4', '1/2', ...Array.from({ length: 30 }, (_, i) => String(i + 1))];
@@ -281,7 +286,7 @@ const FIELDS: Partial<Record<CreatorKind, FieldDef[]>> = {
   race: [
     { k: 'name', label: 'Name' }, { k: 'size', label: 'Size', type: 'select', options: SIZES }, { k: 'speed', label: 'Speed (ft)', type: 'number' },
     { k: 'ability', label: 'Ability score increases', hint: 'e.g. Str 2, Con 1 (leave empty for "of your choice" in a trait)' },
-    { k: 'proficiency', label: 'Skill proficiencies', hint: 'Comma-separated' }, { k: 'spellAbility', label: 'Spellcasting ability', type: 'select', options: ABILITY_NAMES },
+    { k: 'proficiency', label: 'Skill proficiencies', hint: 'Comma-separated' }, { k: 'spellAbility', label: 'Spellcasting ability', type: 'select', options: ABILITY_NAMES, other: 'A custom ability (e.g. Soul)…', hint: 'The custom ability’s name, e.g. Soul' },
   ],
   item: [
     { k: 'name', label: 'Name' }, { k: 'type', label: 'Type', type: 'select', options: ITEM_TYPES }, { k: 'magic', label: 'Magic item', type: 'check' },
@@ -305,7 +310,7 @@ const FIELDS: Partial<Record<CreatorKind, FieldDef[]>> = {
     { k: 'name', label: 'Name' }, { k: 'hd', label: 'Hit die', type: 'select', options: { 6: 'd6', 8: 'd8', 10: 'd10', 12: 'd12' } },
     { k: 'numSkills', label: 'Number of skills to choose', type: 'number' },
     { k: 'tools', label: 'Tools', hint: "e.g. Thieves' Tools, one musical instrument" }, { k: 'wealth', label: 'Starting gold', hint: 'e.g. 5d4x10' },
-    { k: 'spellAbility', label: 'Spellcasting ability', type: 'select', options: ABILITY_NAMES },
+    { k: 'spellAbility', label: 'Spellcasting ability', type: 'select', options: ABILITY_NAMES, other: 'A custom ability (e.g. Soul)…', hint: 'The custom ability’s name, e.g. Soul' },
   ],
 };
 const BLOCKS: Partial<Record<CreatorKind, { tag: string; label: string; attack?: boolean }[]>> = {
@@ -338,18 +343,22 @@ function KindForm({ kind, e, change }: { kind: CreatorKind; e: XElement; change:
 function SimpleField({ f, e, change }: { f: FieldDef; e: XElement; change: Change }) {
   const v = childText(e, f.k);
   const set = (x: string) => change(() => setChildText(e, f.k, x));
+  const [typing, setTyping] = useState(false);
   if (f.type === 'check') {
     return <label className="check field-check"><input type="checkbox" checked={/^(yes|1|true)$/i.test(v)} onChange={(x) => set(x.target.checked ? 'YES' : '')} /> {f.label}</label>;
   }
   if (f.type === 'select') {
     const opts = f.options ?? {};
     const value = opts[v] !== undefined ? v : Object.keys(opts).find((k) => opts[k].toLowerCase() === v.toLowerCase()) ?? v;
+    const other = !!f.other && (typing || (!!v.trim() && opts[value] === undefined));
     return (
       <Field label={f.label}>
-        <select value={value} onChange={(x) => set(x.target.value)}>
-          {value && opts[value] === undefined && <option value={value}>{value}</option>}
+        <select value={other ? OTHER : value} onChange={(x) => { const n = x.target.value; setTyping(n === OTHER); if (n !== OTHER) set(n); }}>
+          {!f.other && value && opts[value] === undefined && <option value={value}>{value}</option>}
           {Object.entries(opts).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          {f.other && <option value={OTHER}>{f.other}</option>}
         </select>
+        {other && <TextInput autoFocus={typing} value={opts[value] === undefined ? v : ''} placeholder={f.hint} title={f.hint} aria-label={`${f.label}: custom ability name`} onChange={set} />}
       </Field>
     );
   }
@@ -474,7 +483,7 @@ function UsesAndSpells({ f, change }: { f: XElement; change: Change }) {
       <div className="row wrap">
         <Field label="Uses">
           <TextInput value={u?.value ?? ''} placeholder="e.g. 1, PROF or CHA" aria-label="Uses"
-            title="How many times it can be used: a number or a formula (PROF, LVL, STR to CHA modifiers). Shown under Resources on the sheet."
+            title="How many times it can be used: a number or a formula (PROF, LVL, STR to CHA modifiers, a custom ability such as SOUL). Shown under Resources on the sheet."
             onChange={(v) => setUses(v, u?.reset || 'L')} />
         </Field>
         <Field label="Regained after">
@@ -683,7 +692,7 @@ function FeatureExtras({ al, f, change }: { al: XElement; f: XElement; change: C
       <div className="row wrap">
         <Field label="Uses">
           <TextInput value={uses} placeholder="e.g. 2, PROF or CHA" aria-label={`${name} uses`}
-            title="How many times it can be used: a number or a formula (PROF, LVL, STR to CHA modifiers, e.g. 1+CHA). Shown under Resources on the sheet."
+            title="How many times it can be used: a number or a formula (PROF, LVL, STR to CHA modifiers, a custom ability such as SOUL, e.g. 1+CHA). Shown under Resources on the sheet."
             onChange={(v) => change(() => setUses(v, reset || 'L'))} />
         </Field>
         <Field label="Regained after">

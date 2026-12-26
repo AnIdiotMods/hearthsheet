@@ -11,8 +11,8 @@
 import { XElement, childText, el, setChildText } from '../xml/xml';
 
 export const ATTACK_TAG = 'customAttack';
-export type AttackAbility = '' | 'STR' | 'DEX' | 'CON' | 'INT' | 'WIS' | 'CHA' | 'SPELL';
-export const ATTACK_ABILITIES: Record<AttackAbility, string> = {
+export type AttackAbility = '' | 'STR' | 'DEX' | 'CON' | 'INT' | 'WIS' | 'CHA' | 'SPELL' | `custom:${string}`;
+export const ATTACK_ABILITIES: Record<Exclude<AttackAbility, `custom:${string}`>, string> = {
   STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma', SPELL: 'Spellcasting ability', '': 'None',
 };
 
@@ -26,10 +26,12 @@ export const emptyAttack = (): AttackDef => ({
 });
 
 export function attackDef(e: XElement): AttackDef {
-  const ab = childText(e, 'ability').toUpperCase();
+  const raw = childText(e, 'ability').trim();
+  const ab = raw.toUpperCase();
   return {
     name: childText(e, 'name'),
-    ability: (ab in ATTACK_ABILITIES ? ab : '') as AttackAbility,
+    // A custom stat is stored by its key ("custom:c1").
+    ability: (/^custom:/i.test(raw) ? raw : ab in ATTACK_ABILITIES ? ab : '') as AttackAbility,
     proficient: childText(e, 'proficient') !== '0',
     bonus: parseInt(childText(e, 'bonus'), 10) || 0,
     damage: childText(e, 'damage'),

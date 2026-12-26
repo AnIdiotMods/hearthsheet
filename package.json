@@ -1,6 +1,6 @@
 {
   "name": "hearthsheet",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Open-source 5e character manager, file-compatible with the community compendium XML format",
   "license": "MIT",
   "author": "Hearthsheet contributors",

@@ -160,7 +160,7 @@ export function TrackerFields({ d, onChange, preview, autoFocus }: {
         )}
       </div>
       <Field label="Description"><textarea rows={3} value={d.text ?? ''} placeholder="What it is for and how it is used (shown on the sheet)." onChange={(e) => set({ text: e.target.value })} /></Field>
-      <p className="muted small">Formulas can use your character's numbers: PROF (proficiency bonus), LVL (level), STR, DEX, CON, INT, WIS, CHA (modifiers), SPELL (spellcasting modifier). Examples: “PROF”, “1+CHA”, “LVL”, “2*PROF”, “4*CHA+LVL”.</p>
+      <p className="muted small">Formulas can use your character's numbers: PROF (proficiency bonus), LVL (level), STR, DEX, CON, INT, WIS, CHA (modifiers), SPELL (spellcasting modifier), and any custom ability by its abbreviation, such as SOUL. Examples: “PROF”, “1+CHA”, “LVL”, “2*PROF”, “4*CHA+LVL”.</p>
     </div>
   );
 }

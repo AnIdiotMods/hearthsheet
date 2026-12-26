@@ -23,12 +23,12 @@ version and links to it; install it over the old one.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| Windows 10/11 | `Hearthsheet_0.7.0_x64-setup.exe` | Installs for the current user. Uses the Edge WebView2 runtime (built into Windows 11; downloaded if missing). |
+| Windows 10/11 | `Hearthsheet_0.7.1_x64-setup.exe` | Installs for the current user. Uses the Edge WebView2 runtime (built into Windows 11; downloaded if missing). |
 | macOS 11+ | `.dmg` (universal: Apple silicon and Intel) | Built by GitHub Actions on macOS. |
 | Linux | `.AppImage`, `.deb`, `.rpm` | AppImage runs anywhere; `.deb` for Debian/Ubuntu, `.rpm` for Fedora/openSUSE. |
 | Android 7+ | `.apk` (sideload) or `.aab` (Play Store) | Allow installing from your browser or file manager when asked. |
 | iOS / iPadOS 15+ | TestFlight / App Store | Needs an Apple Developer account; built by GitHub Actions. |
-| Any browser | `Hearthsheet_0.7.0.html` | The whole app in one file, with no install. See [The single HTML file](#the-single-html-file). |
+| Any browser | `Hearthsheet_0.7.1.html` | The whole app in one file, with no install. See [The single HTML file](#the-single-html-file). |
 
 ### The single HTML file
 
@@ -76,6 +76,16 @@ back them up or move them between devices; the files are the same on every platf
 
 ## Features (v0.7)
 
+- **New in 0.7.1: custom abilities work like the standard six.** Add one (say, Soul) with "Add ability…" on
+  the Abilities & Skills tab, then:
+  - **Cast spells with it:** on the Spells tab, "edit" next to a class and pick it as the spellcasting
+    ability. A homebrew class can name it too (Spellcasting ability → "A custom ability…" → Soul in the
+    Creator); the sheet uses it as soon as the character has an ability by that name.
+  - **Attack with it:** custom attacks can use it for the attack roll and damage.
+  - **Raise it with modifiers:** "soul +2" or "soul 18" (ability score), "soul save +1" (saving throw),
+    "soul modifier +1" (ability modifier) on features, feats, items and races.
+  - **Use it in formulas** by its abbreviation or name: 1d8+SOUL for damage, 4*SOUL+LVL for a tracker or
+    a feature's uses.
 - **New in 0.7:**
   - **Level up several levels at once:** type the new level and each level's choices are shown in turn.
   - **Character creation:** Race, Class and Background tabs show their descriptions, so you don't have

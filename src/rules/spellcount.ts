@@ -89,6 +89,8 @@ export const setCustomLimit = (ce: XElement, v: number | null) => setChildText(c
 export function spellLimit(p: {
   ce: XElement; className: string; level: number; features: ClassFeature[]; activeNames: string[];
   mods: Record<Ability, number>; casterKind: string; ability?: Ability | null;
+  /** A custom stat used as the spellcasting ability ("Soul"): its modifier replaces the standard one. */
+  custom?: { name: string; mod: number };
 }): SpellLimit {
   const base = baseClassName(p.className);
   const edition2024 = is2024(p.className, p.features);
@@ -116,20 +118,21 @@ export function spellLimit(p: {
     const f = preparedFormula(p.features.filter((x) => x.level <= p.level));
     if (f) {
       const lvlPart = f.half ? (f.half === 'up' ? Math.ceil(p.level / 2) : Math.floor(p.level / 2)) : p.level;
-      const abbr = f.ability[0].toUpperCase() + f.ability.slice(1);
+      // A class switched to a custom stat ("Soul") prepares with it too.
+      const abbr = p.custom ? p.custom.name : f.ability[0].toUpperCase() + f.ability.slice(1);
       return {
-        mode: 'prepared', max: Math.max(1, p.mods[f.ability] + lvlPart), source: 'formula',
+        mode: 'prepared', max: Math.max(1, (p.custom ? p.custom.mod : p.mods[f.ability]) + lvlPart), source: 'formula',
         basis: `${abbr} modifier + ${f.half ? `half ${label} level (rounded ${f.half})` : `${label} level`}, minimum 1`, count, cantrips, edition: edition2024 ? '2024' : '2014',
       };
     }
   }
   // 2014 prepare-from-a-list classes whose text does not spell the formula out.
   const rule2014 = !edition2024 && PREPARE_FROM_LIST.has(base) ? (['paladin', 'artificer'].includes(base) ? 'half' : 'full') : null;
-  if (rule2014 && p.ability) {
+  if (rule2014 && (p.ability || p.custom)) {
     const lvlPart = rule2014 === 'half' ? Math.floor(p.level / 2) : p.level;
-    const abbr = p.ability[0].toUpperCase() + p.ability.slice(1);
+    const abbr = p.custom ? p.custom.name : p.ability![0].toUpperCase() + p.ability!.slice(1);
     return {
-      mode, max: Math.max(1, p.mods[p.ability] + lvlPart), source: 'table',
+      mode, max: Math.max(1, (p.custom ? p.custom.mod : p.mods[p.ability!]) + lvlPart), source: 'table',
       basis: `standard 2014 rule: ${abbr} modifier + ${rule2014 === 'half' ? `half ${label} level` : `${label} level`}, minimum 1`, count, cantrips, edition: edition2024 ? '2024' : '2014',
     };
   }

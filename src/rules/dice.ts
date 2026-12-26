@@ -32,7 +32,15 @@ export interface FormulaContext {
   level: number;
   hpCurrent: number;
   weaponDamage?: string;      // for "1w"/"1o" (main/off hand weapon damage dice)
+  /** Custom stats by abbreviation and name in capitals ("SOUL"), for formulas such as 1d8+SOUL. */
+  custom?: Record<string, number>;
 }
+
+/** The words a formula already understands; a custom stat cannot take one of these as its token. */
+export const FORMULA_WORDS = new Set(['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'SPELL', 'PROF', 'LVL', 'ADV', 'DIS', 'ADVANTAGE', 'DISADVANTAGE']);
+
+/** "Soul" → "SOUL", "Inner Fire" → "INNERFIRE": how a custom stat is written in a formula. */
+export const formulaToken = (s: string) => s.toUpperCase().replace(/[^A-Z0-9_]/g, '');
 
 /** Replace placeholders with numbers; leaves unknown tokens so `isRollable` can reject them. */
 export function resolveFormula(expr: string, ctx: FormulaContext): string {
@@ -48,6 +56,11 @@ export function resolveFormula(expr: string, ctx: FormulaContext): string {
     if (i === 10) return String(Math.floor(ctx.level / 2));
     return `%${n}`;
   });
+  // Custom stats first ("SOUL"): whole words only, so dice ("1d8") and "kh3" are left alone.
+  if (ctx.custom) {
+    const custom = ctx.custom;
+    s = s.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (t) => { const u = t.toUpperCase(); return !FORMULA_WORDS.has(u) && u in custom ? String(custom[u]) : t; });
+  }
   s = s.replace(/\b(STR|DEX|CON|INT|WIS|CHA|SPELL|PROF|LVL)\b/gi, (t) => {
     const u = t.toUpperCase();
     if (u === 'SPELL') return String(ctx.spellMod);

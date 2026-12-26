@@ -9,7 +9,7 @@ import { CustomAbilityResult, Sheet as SheetData, SkillResult, deriveSheet } fro
 import { Field, Modal, Mutate, NumberInput, RollChip, confirmOverLimit, signed, useApp } from './common';
 import { TrackersPanel } from './Trackers';
 import { AttackEditor, saveAttack } from './Attacks';
-import { resolveFormula } from '../rules/dice';
+import { formulaToken, resolveFormula } from '../rules/dice';
 import type { XElement } from '../xml/xml';
 import { ask } from './dialogs';
 
@@ -76,9 +76,9 @@ export function MainTab({ c, app, sheet: s, mutate }: { c: Character; app: AppSt
               <div key={ca.key} className="ability custom" title={ca.name}>
                 <b>{ca.abbr} <button className="link small" onClick={() => setAbilityEdit(ca)} aria-label={`Edit ${ca.name}`}>edit</button></b>
                 <RollChip expr={`1d20${signed(ca.mod)}`} label={`${ca.name} check`}><span className="big">{signed(ca.mod)}</span></RollChip>
-                <span className="muted small">{ca.name}</span>
+                <span className="muted small">{ca.name}{ca.score !== ca.base ? ` ${ca.score}` : ''}</span>
                 <span className="small">Save <RollChip expr={`1d20${signed(ca.save)}`} label={`${ca.name} save`}>{signed(ca.save)}</RollChip>{ca.saveProficient && ' ●'}</span>
-                <NumberInput className="base" value={ca.score} min={1} max={100} onChange={(n) => mutate(() => updateCustomAbility(ca.el, { score: n }))} />
+                <NumberInput className="base" value={ca.base} min={1} max={100} ariaLabel={`${ca.name} score`} onChange={(n) => mutate(() => updateCustomAbility(ca.el, { score: n }))} />
               </div>
             ))}
           </div>
@@ -146,7 +146,7 @@ export function MainTab({ c, app, sheet: s, mutate }: { c: Character; app: AppSt
             <button className="small" onClick={() => setAttackEdit('new')}>Add attack…</button>
           </div>
           {attackEdit && (
-            <AttackEditor attack={attackEdit} preview={(d) => resolveFormula(d, s.formula)} onClose={() => setAttackEdit(null)}
+            <AttackEditor attack={attackEdit} preview={(d) => resolveFormula(d, s.formula)} onClose={() => setAttackEdit(null)} customStats={s.customAbilities}
               onRemove={attackEdit === 'new' ? undefined : () => { const e = attackEdit; mutate((ch) => ch.remove(e)); setAttackEdit(null); }}
               onSave={(d, e) => { mutate((ch) => saveAttack((x) => ch.insert(x), d, e)); setAttackEdit(null); }} />
           )}
@@ -243,11 +243,17 @@ function AbilityEditor({ initial, onClose, onSave, onRemove }: {
   initial: CustomAbilityResult | null; onClose: () => void;
   onSave: (v: { name: string; abbr: string; score: number; saveProf: boolean }) => void; onRemove?: () => void;
 }) {
-  const [v, setV] = useState({ name: initial?.name ?? '', abbr: initial?.abbr ?? '', score: initial?.score ?? 10, saveProf: initial?.saveProficient ?? false });
+  const [v, setV] = useState({ name: initial?.name ?? '', abbr: initial?.abbr ?? '', score: initial?.base ?? 10, saveProf: initial?.saveProficient ?? false });
   const abbr = v.abbr.trim() || v.name.trim().slice(0, 3).toUpperCase();
   return (
     <Modal title={initial ? `Edit ${initial.name}` : 'Add an ability score'} onClose={onClose}>
-      <p className="muted small">For variant rules such as Sanity or Honor, or anything homebrew. Custom abilities can be used by any skill.</p>
+      <p className="muted small">For variant rules such as Sanity or Honor, or anything homebrew, like a Soul stat. Once added, it works like the other abilities:</p>
+      <ul className="muted small">
+        <li>a class can cast spells with it (Spells tab, “edit” next to the class), and a custom attack can use it;</li>
+        <li>modifiers can raise it: “{(v.name.trim() || 'soul').toLowerCase()} +2” or “{(v.name.trim() || 'soul').toLowerCase()} 18” (ability score), “{(v.name.trim() || 'soul').toLowerCase()} save +1”, “{(v.name.trim() || 'soul').toLowerCase()} modifier +1”;</li>
+        <li>formulas can use it as {formulaToken(abbr) || 'SOUL'}{formulaToken(v.name) && formulaToken(v.name) !== formulaToken(abbr) ? ` or ${formulaToken(v.name)}` : ''}, for example 1d8+{formulaToken(abbr) || 'SOUL'} or 4*{formulaToken(abbr) || 'SOUL'}+LVL;</li>
+        <li>any skill can be based on it.</li>
+      </ul>
       <div className="grid2">
         <Field label="Name"><input autoFocus value={v.name} placeholder="Sanity" onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
         <Field label="Abbreviation"><input value={v.abbr} maxLength={5} placeholder={abbr || 'SAN'} onChange={(e) => setV({ ...v, abbr: e.target.value.toUpperCase() })} /></Field>

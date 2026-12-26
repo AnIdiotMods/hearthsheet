@@ -6,7 +6,7 @@ import { multiclassProficiencies } from './multiclass';
 export { multiclassProficiencies };
 import {
   ABBR, ABILITIES, Ability, ClassFeature, Counter, Modifier, SKILLS, Trait, backgroundView, canonicalSkill, classView,
-  grantedSpellsOf, isOptionalRule, isSkill, itemView, proficiencyNames, raceView, stripLevelPrefix, traitsOf, usesOf,
+  grantedSpellsOf, isOptionalRule, parseAbility, isSkill, itemView, proficiencyNames, raceView, stripLevelPrefix, traitsOf, usesOf,
 } from '../model/compendium';
 import { sumExpression } from '../model/creature';
 import { attackDef } from '../model/attacks';
@@ -16,7 +16,7 @@ import {
   classSpellAbility, containerCarried, hasEmbeddedProgression, hdCurrent, isAttuned, isEquipped, itemQuantity,
 } from '../model/character';
 import { XElement, childText, elements } from '../xml/xml';
-import { FormulaContext, resolveFormula } from './dice';
+import { FORMULA_WORDS, FormulaContext, formulaToken, resolveFormula } from './dice';
 import { SpellLimit, spellLimit } from './spellcount';
 import { ProfLevel, customAbilities, customSkills, isStandardAbility, skillSetting } from '../model/custom';
 import { Movement, OTHER_SPEEDS, OtherSpeed, movementOf } from '../model/movement';
@@ -46,7 +46,12 @@ export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
 
 export interface Spellcasting {
   className: string;
+  /** The standard ability, or Intelligence as a stand-in when a custom stat is used (see abilityKey). */
   ability: Ability;
+  /** "wisdom", or "custom:c1" for a custom stat. */
+  abilityKey: string;
+  /** "WIS", or the custom stat's abbreviation ("SOUL"). */
+  abilityLabel: string;
   dc: number;
   attack: number;
   cantrips: number;
@@ -83,7 +88,9 @@ export interface SkillResult {
 }
 
 export interface CustomAbilityResult {
-  key: string; id: string; name: string; abbr: string; score: number; mod: number; save: number; saveProficient: boolean; el: XElement;
+  key: string; id: string; name: string; abbr: string;
+  /** The score with modifiers ("soul +2"); base is the score the player typed. */
+  score: number; base: number; mod: number; save: number; saveProficient: boolean; el: XElement;
 }
 
 export interface Sheet {
@@ -373,6 +380,41 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   for (const m of modifiers) if (m.category === 'ability modifier') { const a = ABILITIES.find((x) => x === m.target); if (a) mods[a] += valueOf(m); }
   formula.abilityMods = ABILITIES.map((a) => mods[a]);
   if (firstCaster) formula.spellMod = mods[firstCaster];
+
+  // ---- custom stats ("Soul"): modifiers aim at them by name or abbreviation: "soul +2" or "soul 18"
+  // (score), "soul modifier +1", "soul save +1". Formulas use them as words: 1d8+SOUL, 4*SOUL+LVL.
+  const customStats = customAbilities(c.ch).map((ca) => {
+    const names = [...new Set([ca.name, ca.abbr].map((n) => n.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))];
+    const aimed = (m: SourcedModifier, cats: string[], suffixes: string[]) =>
+      cats.includes(m.category) && names.some((n) => suffixes.some((x) => m.target === n + x));
+    const scoreMods = modifiers.filter((m) => aimed(m, ['ability score', 'bonus'], ['', ' score']));
+    let score = ca.score;
+    for (const m of scoreMods) if (m.mode === 'set' && m.category === 'ability score') score = Math.max(score, valueOf(m));
+    score += sum(scoreMods.filter((m) => m.mode === 'add').map(valueOf));
+    const modBonus = sum(modifiers.filter((m) => m.mode === 'add' && (aimed(m, ['ability modifier'], ['']) || aimed(m, ['bonus'], [' modifier', ' mod']))).map(valueOf));
+    const saveBonus = sum(modifiers.filter((m) => m.mode === 'add' && (aimed(m, ['saving throw'], ['']) || aimed(m, ['bonus'], [' save', ' saving throw', ' saving throws']))).map(valueOf));
+    return { ca, key: `custom:${ca.id}`, names, score, mod: mod(score) + modBonus, saveBonus };
+  });
+  const customByName = (n: string) => customStats.find((x) => x.names.includes(n.trim().toLowerCase().replace(/\s+/g, ' ')));
+  formula.custom = {};
+  for (const x of customStats) for (const t of [formulaToken(x.ca.abbr), formulaToken(x.ca.name)]) if (t && !FORMULA_WORDS.has(t) && !(t in formula.custom)) formula.custom[t] = x.mod;
+  /** A class's spellcasting stat: a custom stat picked on the sheet or named by the class ("Soul"), else a standard ability. */
+  const castingStat = (ce: XElement, cv: { spellAbility: Ability | null; spellAbilityName?: string }, active: { name: string; text: string }[]) => {
+    const chosen = castingSettings(ce).customAbility;
+    // Picked on the sheet ("custom:c1"), or copied by name from a homebrew class ("Soul").
+    const picked = chosen ? customStats.find((x) => x.key === chosen) ?? customByName(chosen) : undefined;
+    if (picked) return { std: null, custom: picked };
+    const std = classSpellAbility(ce) ?? cv.spellAbility;
+    if (std) return { std, custom: null };
+    const named = cv.spellAbilityName && !parseAbility(cv.spellAbilityName) ? customByName(cv.spellAbilityName) : undefined;
+    if (named) return { std: null, custom: named };
+    if (chosen && !chosen.startsWith('custom:')) return { std: null, custom: null, missing: chosen };
+    return { std: guessSpellAbility(active), custom: null };
+  };
+  {
+    const first = classes.map(({ ce, cv, active }) => castingStat(ce, cv, active)).find((x) => x.std || x.custom);
+    if (first) formula.spellMod = first.custom ? first.custom.mod : mods[first.std!];
+  }
   for (const bc of builtinCounters(classInfo, counters.map((x) => x.name), mods)) {
     counters.push({ name: bc.name, value: bc.value, reset: bc.reset, level: 0, subclass: '', source: bc.source, builtin: true, unlimited: bc.unlimited });
   }
@@ -437,13 +479,10 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   }));
 
   // ---- custom ability scores
-  const customAbilityList: CustomAbilityResult[] = customAbilities(c.ch).map((ca) => {
-    const m = mod(ca.score);
-    return {
-      key: `custom:${ca.id}`, id: ca.id, name: ca.name, abbr: ca.abbr, score: ca.score, mod: m, saveProficient: ca.saveProf,
-      save: m + (ca.saveProf ? pb : 0) + bonus('saving throws') + auraBonus, el: ca.el,
-    };
-  });
+  const customAbilityList: CustomAbilityResult[] = customStats.map(({ ca, key, score, mod: m, saveBonus }) => ({
+    key, id: ca.id, name: ca.name, abbr: ca.abbr, score, base: ca.score, mod: m, saveProficient: ca.saveProf,
+    save: m + (ca.saveProf ? pb : 0) + bonus('saving throws') + auraBonus + saveBonus, el: ca.el,
+  }));
   const abilityMod = (key: string) => (isStandardAbility(key) ? mods[key] : customAbilityList.find((x) => x.key === key)?.mod ?? 0);
   const abilityLabel = (key: string) => (isStandardAbility(key) ? ABBR[key] : customAbilityList.find((x) => x.key === key)?.abbr ?? '?');
   const skillBonus = (name: string, ab: string, level: ProfLevel, misc: number) => {
@@ -603,7 +642,8 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   const ownSlots: number[][] = [];
   const casterLevels: { kind: string; level: number }[] = [];
   for (const { ce, cv, level: lv, active, names } of classes) {
-    const ability = classSpellAbility(ce) ?? cv.spellAbility ?? guessSpellAbility(active);
+    const stat = castingStat(ce, cv, active);
+    const ability = stat.std;
     const settings = castingSettings(ce);
     let row = classSlotRow(cv, lv, names);
     if (!row && !cv.slots.length) { const stored = classSlots(ce); if (stored.some((v) => v > 0)) row = stored; }
@@ -614,12 +654,21 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
     const kind: CasterKind = !row.slice(1).some((v) => v > 0) ? 'none' : !cv.slots.some((r) => r.values.slice(1).some((v) => v > 0)) && thirdCasterRow(lv, names) ? 'third' : cv.slots.length ? casterKind(cv, names) : 'full';
     const slots = [0, ...Array.from({ length: 9 }, (_, i) => row![i + 1] ?? 0)];
     const ab = ability ?? 'intelligence';
-    if (!ability) warnings.push(`${cv.name}: spellcasting ability unknown, assuming Intelligence`);
+    const custom = stat.custom;
+    if (!ability && !custom) {
+      const missing = 'missing' in stat ? stat.missing : cv.spellAbilityName && !parseAbility(cv.spellAbilityName) ? cv.spellAbilityName : '';
+      warnings.push(missing
+        ? `${cv.name} casts with ${missing}: add a custom ability named ${missing} on the Abilities & Skills tab (using Intelligence until then)`
+        : `${cv.name}: spellcasting ability unknown, assuming Intelligence`);
+    }
+    const abMod = custom ? custom.mod : mods[ab];
     spellcasting.push({
-      className: cv.name, ability: ab, kind, cantrips: row[0] ?? 0, slots,
-      dc: 8 + pb + mods[ab] + bonus('spell dc') + settings.dcBonus,
-      attack: pb + mods[ab] + bonus('spell attack') + settings.attackBonus,
-      limit: spellLimit({ ce, className: cv.name, level: lv, features: cv.features, activeNames: names, mods, casterKind: kind, ability: ab }),
+      className: cv.name, ability: ab, abilityKey: custom ? custom.key : ab, abilityLabel: custom ? custom.ca.abbr || custom.ca.name : ABBR[ab],
+      kind, cantrips: row[0] ?? 0, slots,
+      dc: 8 + pb + abMod + bonus('spell dc') + settings.dcBonus,
+      attack: pb + abMod + bonus('spell attack') + settings.attackBonus,
+      limit: spellLimit({ ce, className: cv.name, level: lv, features: cv.features, activeNames: names, mods, casterKind: kind, ability: ab,
+        custom: custom ? { name: custom.ca.name, mod: custom.mod } : undefined }),
       el: ce,
     });
     if (kind === 'none') continue;
@@ -712,7 +761,9 @@ export function deriveSheet(c: Character, app: AppState, opts: RulesOptions = de
   // Attacks the player made: ability modifier (or the spellcasting one), proficiency, extra bonus.
   for (const e of c.customAttacks) {
     const d = attackDef(e);
-    const abMod = d.ability === 'SPELL' ? formula.spellMod : d.ability ? mods[ABILITIES[['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].indexOf(d.ability)]] : 0;
+    const std = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].indexOf(d.ability);
+    const abMod = d.ability === 'SPELL' ? formula.spellMod : std >= 0 ? mods[ABILITIES[std]]
+      : d.ability.startsWith('custom:') ? customStats.find((x) => x.key === d.ability)?.mod ?? 0 : 0;
     const dice = resolveFormula(d.damage || '0', formula);
     const dmg = d.addMod && abMod ? `${dice}${fmt(abMod)}` : dice;
     attacks.push({
